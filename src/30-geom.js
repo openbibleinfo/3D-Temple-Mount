@@ -19,6 +19,7 @@ class Builder {
     this.stack  = [M4.create()];
     this.parts  = [];
     this.openPart = null;
+    this.shafts = [];                 // where every column stands, for the crowd to keep out of
   }
 
   /* ---------------- transform stack ---------------- */
@@ -177,6 +178,9 @@ class Builder {
    *  walls (which are not axis-aligned) and every court wall.
    *  `batter` insets the top face on both sides, as Herodian retaining
    *  walls were built with a slight inward lean.
+   *  `y0b` and `y1b` are the foot and the head at the `to` end where they
+   *  differ from the `from` end: the pavement of a street that climbs, the
+   *  parapet beside a flight of steps.
    * ------------------------------------------------------------------ */
   wall(mat,layer,o){
     const [ax,az]=o.from, [bx,bz]=o.to;
@@ -188,36 +192,39 @@ class Builder {
        several stacked bands needs both, or each band starts back at the full
        thickness and the lean comes out as a flight of steps down the face. */
     const t=o.thick/2, bt=(o.batter||0), bt0=(o.batter0||0);
-    const y0=o.y0, y1=o.y1;
+    const foot=[o.y0, o.y0b===undefined?o.y0:o.y0b];
+    const head=[o.y1, o.y1b===undefined?o.y1:o.y1b];
     const s=o.uv===undefined?0.25:o.uv;
     const u0=(o.uStart||0)*s, u1=u0+len*s;
-    const v0=y0*s, v1=y1*s;
     const ao=o.ao===undefined?1:o.ao;
     const gLo=o.grad===undefined?1:(1-o.grad);
 
-    const P=(a,side,y,inset)=>{
+    /* a corner: which end, which side, foot or head */
+    const P=(a,side,k)=>{
       const along = a? len:0;
-      const off = (t-inset)*side;
-      return [ax+ux*along+px*off, y, az+uz*along+pz*off];
+      const off = (t-(k?bt:bt0))*side;
+      return [ax+ux*along+px*off, (k?head:foot)[a], az+uz*along+pz*off];
     };
+    const V=(a,k)=>(k?head:foot)[a]*s;
     // two long faces
     if(!o.skip || !o.skip.includes('L'))
-      this.quad(mat,layer, P(0,1,y0,bt0),P(1,1,y0,bt0),P(1,1,y1,bt),P(0,1,y1,bt),
-        [u0,v0,u1,v0,u1,v1,u0,v1],[ao*gLo,ao*gLo,ao,ao]);
+      this.quad(mat,layer, P(0,1,0),P(1,1,0),P(1,1,1),P(0,1,1),
+        [u0,V(0,0),u1,V(1,0),u1,V(1,1),u0,V(0,1)],[ao*gLo,ao*gLo,ao,ao]);
     if(!o.skip || !o.skip.includes('R'))
-      this.quad(mat,layer, P(1,-1,y0,bt0),P(0,-1,y0,bt0),P(0,-1,y1,bt),P(1,-1,y1,bt),
-        [u1,v0,u0,v0,u0,v1,u1,v1],[ao*gLo,ao*gLo,ao,ao]);
+      this.quad(mat,layer, P(1,-1,0),P(0,-1,0),P(0,-1,1),P(1,-1,1),
+        [u1,V(1,0),u0,V(0,0),u0,V(0,1),u1,V(1,1)],[ao*gLo,ao*gLo,ao,ao]);
     // ends
     if(o.caps!==false){
-      this.quad(mat,layer, P(1,1,y0,bt0),P(1,-1,y0,bt0),P(1,-1,y1,bt),P(1,1,y1,bt),
-        [0,v0,o.thick*s,v0,o.thick*s,v1,0,v1],[ao*gLo,ao*gLo,ao,ao]);
-      this.quad(mat,layer, P(0,-1,y0,bt0),P(0,1,y0,bt0),P(0,1,y1,bt),P(0,-1,y1,bt),
-        [0,v0,o.thick*s,v0,o.thick*s,v1,0,v1],[ao*gLo,ao*gLo,ao,ao]);
+      this.quad(mat,layer, P(1,1,0),P(1,-1,0),P(1,-1,1),P(1,1,1),
+        [0,V(1,0),o.thick*s,V(1,0),o.thick*s,V(1,1),0,V(1,1)],[ao*gLo,ao*gLo,ao,ao]);
+      this.quad(mat,layer, P(0,-1,0),P(0,1,0),P(0,1,1),P(0,-1,1),
+        [0,V(0,0),o.thick*s,V(0,0),o.thick*s,V(0,1),0,V(0,1)],[ao*gLo,ao*gLo,ao,ao]);
     }
-    // top
+    // top, whose own normal leans when the head does
     if(o.top!==false)
-      this.quad(mat,layer, P(0,1,y1,bt),P(1,1,y1,bt),P(1,-1,y1,bt),P(0,-1,y1,bt),
-        [u0,0,u1,0,u1,o.thick*s,u0,o.thick*s], o.aoTop===undefined?ao:o.aoTop, [0,1,0]);
+      this.quad(mat,layer, P(0,1,1),P(1,1,1),P(1,-1,1),P(0,-1,1),
+        [u0,0,u1,0,u1,o.thick*s,u0,o.thick*s], o.aoTop===undefined?ao:o.aoTop,
+        head[0]===head[1] ? [0,1,0] : undefined);
     return this;
   }
 
@@ -293,6 +300,7 @@ class Builder {
     const mat=o.mat||'marble', layer=o.layer||'base';
     const d=o.d, r=d/2, H=o.h;
     const order=o.order||'corinthian';
+    { const m=this.M; this.shafts.push([m[0]*o.x+m[8]*o.z+m[12], m[2]*o.x+m[10]*o.z+m[14], d]); }
     // proportions after the Herodian columns recovered on the Mount
     const plinthH = H*0.018, baseH = H*0.042;
     const capH    = order==='corinthian' ? H*0.115 : H*0.055;
@@ -410,7 +418,7 @@ class Builder {
     const s=o.uv===undefined?0.5:o.uv;
     for(let i=0;i<n;i++){
       const rOuter = rIn + tread*(n-i);
-      const rInner = rIn;
+      const rInner = i<n-1 ? rIn : 0;              // the top one is the landing, and whole
       const y = o.y + rise*(i+1);
       const aoT = lerp(0.8,1,i/Math.max(1,n-1));
       /* Tread (annulus, half circle). UVs are planar in world x/z, not
@@ -485,16 +493,25 @@ class Builder {
       const slope=Math.hypot(rh, d/2+oh);
       const uvS=[0,0,(x1-x0)*s,0,(x1-x0)*s,slope*s,0,slope*s];
       const S1=[x0,y0,z1], S2=[x1,y0,z1], S3=[x1,y1,zm], S4=[x0,y1,zm];
-      const N1=[x1,y0,z0], N2=[x0,y0,z0], N3=[x0,y1,zm], N4=[x1,y1,zm];
+      /* `back`: the north half may fall only a little, to the face of a wall that
+         stands behind it, rather than to an eaves of its own */
+      const zb = o.back ? o.back.at : z0, yb = o.back ? y1-o.back.fall : y0;
+      const N1=[x1,yb,zb], N2=[x0,yb,zb], N3=[x0,y1,zm], N4=[x1,y1,zm];
       this.quad(mat,layer,S1,S2,S3,S4,uvS,1);
       this.quad(mat,layer,N1,N2,N3,N4,uvS,0.9);
       under(S1,S2,S3,S4,uvS,1); under(N1,N2,N3,N4,uvS,0.9);
       fascia(S2,S1,(x1-x0)*s,1); fascia(N2,N1,(x1-x0)*s,0.9);
       // tympana
-      this.tri(gm,layer,[x0,y0,z0],[x0,y0,z1],[x0,y1,zm],
-        [0,0,(z1-z0)*s,0,(z1-z0)*s/2,rh*s],0.92,[-1,0,0]);
-      this.tri(gm,layer,[x1,y0,z1],[x1,y0,z0],[x1,y1,zm],
-        [0,0,(z1-z0)*s,0,(z1-z0)*s/2,rh*s],0.92,[1,0,0]);
+      this.tri(gm,layer,[x0,y0,zb],[x0,y0,z1],[x0,y1,zm],
+        [0,0,(z1-zb)*s,0,(zm-zb)*s,rh*s],0.92,[-1,0,0]);
+      this.tri(gm,layer,[x1,y0,z1],[x1,y0,zb],[x1,y1,zm],
+        [0,0,(z1-zb)*s,0,(z1-zm)*s,rh*s],0.92,[1,0,0]);
+      if(o.back){
+        this.tri(gm,layer,[x0,y0,zb],[x0,y1,zm],[x0,yb,zb],
+          [0,0,(zm-zb)*s,rh*s,0,(yb-y0)*s],0.92,[-1,0,0]);
+        this.tri(gm,layer,[x1,y0,zb],[x1,yb,zb],[x1,y1,zm],
+          [(z1-zb)*s,0,(z1-zb)*s,(yb-y0)*s,(z1-zm)*s,rh*s],0.92,[1,0,0]);
+      }
     } else {
       const xm=o.x;
       const slope=Math.hypot(rh, w/2+oh);
@@ -513,17 +530,19 @@ class Builder {
     return this;
   }
 
-  /* flat roof / slab with a molded cornice all round */
+  /* flat roof / slab with a molded cornice all round. The parapet stands at
+     the cornice's edge, or `set` meters back from it. */
   slabRoof(mat,layer,o){
-    const c=o.cornice===undefined?0.5:o.cornice;
-    this.box(mat,layer,{x:o.x,z:o.z,y:o.y,sx:o.sx+c*2,sy:o.t||0.5,sz:o.sz+c*2,
-                        uv:o.uv||0.25,ao:1,aoBot:0.5});
-    if(o.parapet)
-      for(const [dx,dz,sx,sz] of [
-        [0,-(o.sz/2+c-0.2),o.sx+c*2,0.4],[0,(o.sz/2+c-0.2),o.sx+c*2,0.4],
-        [-(o.sx/2+c-0.2),0,0.4,o.sz+c*2],[(o.sx/2+c-0.2),0,0.4,o.sz+c*2]])
-        this.box(mat,layer,{x:o.x+dx,z:o.z+dz,y:o.y+(o.t||0.5),sx,sy:o.parapet,sz,
-                            uv:o.uv||0.25,ao:0.95,skip:'B'});
+    const c=o.cornice===undefined?0.5:o.cornice, t=o.t||0.5, uv=o.uv||0.25;
+    this.box(mat,layer,{x:o.x,z:o.z,y:o.y,sx:o.sx+c*2,sy:t,sz:o.sz+c*2,
+                        uv,ao:1,aoBot:0.5});
+    if(o.parapet){
+      const X=o.sx/2+c-(o.set||0), Z=o.sz/2+c-(o.set||0), p=0.4;
+      for(const [dx,dz,sx,sz] of [[0,-(Z-p/2),X*2,p],[0,Z-p/2,X*2,p],
+                                  [-(X-p/2),0,p,Z*2-p*2],[X-p/2,0,p,Z*2-p*2]])
+        this.box(mat,layer,{x:o.x+dx,z:o.z+dz,y:o.y+t,sx,sy:o.parapet,sz,
+                            uv,ao:0.95,skip:'B'});
+    }
     return this;
   }
 
@@ -657,23 +676,128 @@ class Builder {
    *  useful cue for the scale of the place.
    * ------------------------------------------------------------------ */
   person(o){
-    const h=o.h||1.70, layer='people';
-    const mat=o.mat||'clothA';
-    const x=o.x,z=o.z,y=o.y||0, fa=o.face||0;
-    this.pushT(x,y,z); this.pushRotY(fa);
-    const sh=h*0.27;                               // shoulder width
-    // robe: a tapered body
-    this.box(mat,layer,{x:0,z:0,y:h*0.06,sx:sh*0.92,sy:h*0.56,sz:sh*0.52,uv:2,ao:0.9,skip:'B'});
-    this.box(mat,layer,{x:0,z:0,y:h*0.60,sx:sh,sy:h*0.20,sz:sh*0.56,uv:2,ao:1,skip:'B'});
-    // head and headcloth
-    this.box('skin',layer,{x:0,z:0,y:h*0.815,sx:h*0.115,sy:h*0.13,sz:h*0.115,uv:4,ao:1});
-    this.box(mat,layer,{x:0,z:0,y:h*0.90,sx:h*0.145,sy:h*0.075,sz:h*0.145,uv:3,ao:1});
-    // arms
-    for(const sgn of [-1,1])
-      this.box(mat,layer,{x:sgn*sh*0.56,z:0,y:h*0.42,sx:h*0.07,sy:h*0.36,sz:h*0.08,uv:3,ao:0.85,skip:'B'});
-    // legs below the hem
-    for(const sgn of [-1,1])
-      this.box('skin',layer,{x:sgn*sh*0.2,z:0,y:0,sx:h*0.065,sy:h*0.075,sz:h*0.1,uv:4,ao:0.6});
+    const h=o.h||1.70, layer='people', mat=o.mat||'clothA';
+    const priest=o.role==='priest', woman=o.gender==='woman';
+    const variant=o.variant||0, mantle=priest?'linen':(o.mantle||'clothB');
+    const detail=this.figureDetail||1, segments=detail>1?20:12;
+    this.pushT(o.x,o.y||0,o.z); this.pushRotY(o.face||0);
+    // Smooth cloth profiles. Fold amplitude eases into the waist and neck.
+    const loft=(material,rows,fold=0,seg=segments)=>{
+      const g=this.g(material,layer), start=g.nv;
+      const at=(j,t)=>{
+        const r=rows[j], ripple=1+fold*Math.cos(t*7+variant+r[0]*2);
+        return [r[1]*Math.cos(t)*ripple,r[0],r[2]*Math.sin(t)*ripple+(r[3]||0)];
+      };
+      for(let j=0;j<rows.length;j++) for(let i=0;i<=seg;i++){
+        const t=i/seg*Math.PI*2, p=at(j,t);
+        const tangent=V3.sub(at(j,t+0.001),at(j,t-0.001));
+        const vertical=V3.sub(at(Math.min(j+1,rows.length-1),t),at(Math.max(j-1,0),t));
+        const n=V3.norm(V3.cross(vertical,tangent));
+        this._v(g,...p.map(v=>v*h),...n,i/seg*2,p[1]*3,1);
+      }
+      for(let j=0;j<rows.length-1;j++) for(let i=0;i<seg;i++){
+        const a=start+j*(seg+1)+i,b=a+seg+1;
+        g.idx.push(a,b,a+1,a+1,b,b+1);
+      }
+    };
+    const oval=(material,x,y,z,rx,ry,rz)=>{
+      this.pushT(x*h,y*h,z*h);
+      const rows=[], rings=detail>1?12:8;
+      for(let j=0;j<=rings;j++){
+        const t=-Math.PI/2+j*Math.PI/rings,r=Math.max(0.001,Math.cos(t));
+        rows.push([ry*Math.sin(t),rx*r,rz*r]);
+      }
+      loft(material,rows,0,detail>1?20:12); this.pop();
+    };
+    for(const side of [-1,1]){
+      const stride=variant%3===1?side*0.027:0;
+      oval('leather',side*0.05,0.012,0.024+stride,0.030,0.012,0.067);
+      oval('skin',side*0.05,0.044,0.012+stride,0.025,0.030,0.048);
+      oval('leather',side*0.05,0.058,0.025+stride,0.027,0.005,0.013);
+    }
+    // More section rings soften the hips, chest and sloping shoulders.
+    loft(mat,[[0.068,0.121,0.077],[0.09,0.126,0.081],[0.17,0.129,0.081],
+      [0.28,0.12,0.077],[0.40,0.11,0.068],[0.49,0.096,0.060],
+      [0.545,0.081,0.055],[0.56,0.085,0.057],[0.60,0.099,0.064],
+      [0.66,0.115,0.068],[0.715,0.119,0.065],[0.75,0.111,0.054],
+      [0.772,0.090,0.043],[0.792,0.042,0.032]],0.075);
+    loft(priest?'linen':'leather',[[0.542,0.085,0.059],[0.554,0.086,0.060]],0);
+    oval('skin',0,0.800,0,0.029,0.043,0.029);
+    // Deliberately blank, carved-style faces: no eyeballs, sockets or lips.
+    // See util/CHARACTER-STUDIES.md before restarting realistic-face studies.
+    oval('skin',0,0.895,-0.003,0.050,0.082,0.048);
+    for(const side of [-1,1])
+      oval('skin',side*0.049,0.880,-0.003,0.010,0.020,0.010);
+    // A continuous swept sleeve rounds over the shoulder and elbow. Its
+    // elliptical sections have no disconnected pegs or circular joint discs.
+    const sleeve=(points)=>{
+      const g=this.g(mat,layer), start=g.nv, seg=detail>1?20:12;
+      for(let j=0;j<points.length;j++){
+        const p=points[j], a=points[Math.max(0,j-1)], b=points[Math.min(points.length-1,j+1)];
+        const axis=V3.norm(V3.sub(b.slice(0,3),a.slice(0,3)));
+        const u=V3.norm(V3.cross(axis,[0,0,1])), v=V3.cross(axis,u);
+        for(let i=0;i<=seg;i++){
+          const t=i/seg*Math.PI*2, r=p[3]*(1+0.035*Math.cos(5*t+j));
+          const n=u.map((q,k)=>q*Math.cos(t)+v[k]*Math.sin(t));
+          const q=p.slice(0,3).map((q,k)=>h*(q+r*n[k]));
+          this._v(g,...q,...n,i/seg,j/points.length,1);
+        }
+      }
+      for(let j=0;j<points.length-1;j++) for(let i=0;i<seg;i++){
+        const a=start+j*(seg+1)+i,b=a+seg+1;
+        g.idx.push(a,a+1,b,a+1,b+1,b);
+      }
+    };
+    for(const side of [-1,1]){
+      const gathered=variant%3===2, gesture=variant%3===0 && side===1;
+      const shoulder=[side*0.103,0.744,0], elbow=[side*0.143,0.617,0.013];
+      const wrist=gathered?[side*0.040,0.573,0.100]:
+        gesture?[side*0.167,0.666,0.15]:[side*0.143,0.492,0.024];
+      const sleevePoints=[];
+      for(let j=0;j<=10;j++){
+        const t=j/10;
+        const p=shoulder.map((v,k)=>(1-t)*(1-t)*v+2*t*(1-t)*elbow[k]+t*t*wrist[k]);
+        sleevePoints.push([...p,j===0?0.028:lerp(0.045,0.021,t)]);
+      }
+      sleeve(sleevePoints);
+      const direction=V3.norm(V3.sub(wrist,elbow));
+      const hand=wrist.map((v,k)=>v+direction[k]*0.022);
+      oval('skin',...hand,0.017,0.028,0.013);
+      oval('skin',hand[0]-side*0.014,hand[1]+0.003,hand[2]+0.008,0.007,0.017,0.009);
+    }
+    if(priest){
+      loft('linen',[[0.945,0.051,0.051,-0.004],[0.967,0.041,0.041,-0.005],
+        [0.982,0.022,0.023,-0.005],[0.986,0.001,0.001,-0.005]],0.035);
+    }else{
+      // Simple cloth caps and solid beard shapes match the early study.
+      if(!woman){
+        loft(mat,[[0.939,0.057,0.056,-0.006],[0.959,0.049,0.048,-0.006],
+          [0.981,0.027,0.028,-0.006],[0.986,0.001,0.001,-0.006]],0.025);
+        if(variant%3!==1)
+          oval('hair',0,0.838,0.024,0.035,0.043,0.030);
+      }
+      // Soft mantle, continuous shading across its folds, open at the front.
+      const rows=woman?[[0.57,0.116,0.083],[0.65,0.133,0.084],[0.73,0.143,0.080],
+        [0.78,0.120,0.071],[0.83,0.071,0.060],[0.90,0.061,0.057],
+        [0.95,0.055,0.051],[0.982,0.028,0.029],[0.989,0.001,0.001]]:
+        [[0.38,0.118,0.084],[0.49,0.112,0.080],[0.60,0.117,0.081],
+        [0.71,0.140,0.079],[0.76,0.121,0.066],[0.79,0.045,0.041]];
+      const g=this.g(mantle,layer),start=g.nv,n=segments;
+      const at=(j,t)=>{const r=rows[j], f=1+0.05*Math.cos(t*7+r[0]*3);
+        return [h*r[1]*Math.cos(t)*f,h*r[0],h*(-r[2]*Math.sin(t)*f-0.012)];};
+      for(let j=0;j<rows.length;j++) for(let i=0;i<=n;i++){
+        const t=-0.38+(Math.PI+0.76)*i/n,p=at(j,t);
+        const tangent=V3.sub(at(j,t+0.001),at(j,t-0.001));
+        const vertical=V3.sub(at(Math.min(j+1,rows.length-1),t),at(Math.max(j-1,0),t));
+        const normal=V3.norm(V3.cross(tangent,vertical));
+        this._v(g,...p,...normal,i/n,rows[j][0]*3,1);
+        this._v(g,...p,...normal.map(v=>-v),i/n,rows[j][0]*3,1);
+      }
+      for(let j=0;j<rows.length-1;j++) for(let i=0;i<n;i++){
+        const a=start+2*(j*(n+1)+i),b=a+2*(n+1);
+        g.idx.push(a,a+2,b,a+2,b+2,b,a+1,b+1,a+3,a+3,b+1,b+3);
+      }
+    }
     this.pop(); this.pop();
     return this;
   }

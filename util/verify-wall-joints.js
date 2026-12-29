@@ -12,7 +12,7 @@ const result = vm.runInNewContext(code + `
   const jointSamples = [];
   for(const x of [CT.x0+0.31,CT.x1-0.31,cu(AZ.x1)-0.31])
     for(const z of [CT.z0+0.43,CT.z1-0.43])
-      jointSamples.push([x,x>cu(AZ.x1)?cu(30):cu(40),z]);
+      jointSamples.push([x,x>cu(AZ.x1)?CW_WALK:AZ_WALK,z]);
   const chamberSize=cu(40);
   for(const cx of [cu(CW.x0)+chamberSize/2,cu(CW.x1)-chamberSize/2])
     for(const cz of [CT.z0+chamberSize/2,CT.z1-chamberSize/2])

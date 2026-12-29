@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
-# Concatenate src/ into index.html—a standalone page, opened straight from
-# disk. Anything that wants the page as a fragment rather than a document can
-# take the body out of index.html; there is no separate build for it.
+# Concatenate src/ into index.html, a page that opens straight from disk. Its
+# stones, hills and light are in data/, which util/web/build.sh makes; the tag
+# there goes into the page so that the two are never mismatched.
+#   build.sh [OUTPUT]
 set -euo pipefail
 cd "$(dirname "$0")"
 
 SRC=src
-JS="$SRC/10-math.js $SRC/20-textures.js $SRC/30-geom.js $SRC/40-data.js \
-    $SRC/50-build-mount.js $SRC/55-build-temple.js $SRC/60-gl.js $SRC/70-app.js"
+OUT=${1:-index.html}
+JS="$SRC/10-math.js $SRC/40-data.js $SRC/61-store.js $SRC/62-surfaces.js \
+    $SRC/63-country.js $SRC/64-site.js $SRC/65-life.js $SRC/66-stage.js $SRC/70-app.js"
 
 emit_body() {
   cat "$SRC/01-shell.html"
   echo
   echo '<script>'
+  echo "const DATA = { tag: '$(cat data/tag)', $(for k in head sky land far near; do printf '%s: %d, ' $k "$(ls data/$k-*.js | wc -l)"; done)};"
   for f in $JS; do
     echo "/* ================= $(basename "$f") ================= */"
     cat "$f"
@@ -30,8 +33,8 @@ emit_body() {
   echo '</head><body>'
   emit_body
   echo '</body></html>'
-} > index.html
+} > "$OUT"
 
 for f in $JS; do node --check "$f"; done
 echo "ok:"
-wc -c index.html | sed 's/^/  /'
+wc -c "$OUT" | sed 's/^/  /'

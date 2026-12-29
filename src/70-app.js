@@ -11,7 +11,8 @@ const $$ = s => [...document.querySelectorAll(s)];
 /* ---- which parts get a floating label ---- */
 const PIN_IDS = ['royalStoa','solomons','antonia','sanctuary','altar','women',
                  'nicanor','soreg','southSteps','robinson','shushan','huldah',
-                 'northPortico','westPortico','porch','kidron'];
+                 'northPortico','westPortico','porch','kidron',
+                 'olivet','gethsemane','golgotha','palace','siloam'];
 
 /* ================================================================== *
  *  state
@@ -33,7 +34,6 @@ const STAND_EYE = 1.62;
 const S = {
   target:[150,10,240], dist:700, yaw:-2.42, pitch:0.62,
   fov:55,
-  hour:10.0,
   time:0, timePin:null,      /* seconds; timePin freezes it for screenshots */
   layers:{ base:true, roofs:true, people:true, city:true, sanct:true,
            interior:false, overlay:false, grid:false },
@@ -47,10 +47,9 @@ const S = {
   tab:'passages',
   keys:new Set(),
   view:M4.create(),
-  clip:new Float32Array(4),
 };
 
-let R = null, scene = null, parts = [], partById = new Map();
+let R = null, parts = [], partById = new Map();
 
 /* ================================================================== *
  *  camera maths
@@ -64,37 +63,97 @@ function camEye(){
   return [ S.target[0]-f[0]*S.dist, S.target[1]-f[1]*S.dist, S.target[2]-f[2]*S.dist ];
 }
 function camForward(){ return forwardOf(S.yaw,S.pitch); }
+/* The eye passes through walls but not into the ground: under the hill, or in
+   the fill of the platform, there is nothing to see and nothing to say which
+   way is out. With the terrain switched off there is no ground to keep out of. */
+const EYE_LOW = 0.35;
+const ground = (x,z,y) => R && S.layers.city ? R.under(x,z,y) : [-1e9,1e9];
 function buildView(){
   const eye=camEye(), f=camForward();
+  const [low, high] = ground(eye[0],eye[2],eye[1]);
+  eye[1] = Math.min(Math.max(eye[1], low+EYE_LOW), high);
   M4.lookAt(S.view, eye, [eye[0]+f[0],eye[1]+f[1],eye[2]+f[2]], [0,1,0]);
   return eye;
 }
-/* Orbiting in and out. Shrinking the arm alone stops dead at the near limit,
-   half-way into whatever you were heading for, with the wheel doing nothing—
-   so once the arm is as short as it goes the PIVOT moves forward instead, and
-   scrolling on carries you through and past. Going the other way the arm just
-   grows, which is what pulling back means. */
-const DIST_MIN = 5.0;
-/* Once the pivot is doing the moving, the residual it is moved by is what is
-   LEFT of a geometric step off a five-meter arm—0.6 m for a notch of the
-   wheel. Coming in from a wide view that notch was worth eighty meters, so the
-   moment the arm bottomed out the whole thing appeared to stop dead, and
-   crossing a colonnade took forty notches. The residual is still proportional
-   to how hard you scrolled, so it only wants a gain: four puts the pace at what
-   a geometric step off a twenty-meter arm would have given, which is about the
-   speed you want for moving through the building rather than at it. */
-const PUSH_GAIN = 4.0;
-function dolly(k){
-  const want = S.dist*k;
-  if(want < DIST_MIN){
-    const f = forwardOf(S.yaw, S.pitch);
-    const step = (DIST_MIN - want) * PUSH_GAIN;
-    S.target = [S.target[0]+f[0]*step, S.target[1]+f[1]*step, S.target[2]+f[2]*step];
-    S.dist = DIST_MIN;
-  } else {
-    S.dist = Math.min(want, 2400);
-  }
+/* ------------------------------------------------------------------ *
+ *  EVERY MOVEMENT IS ABOUT A THING THAT IS SEEN, not about the pivot.
+ *  The pivot hangs in the air somewhere down the line of sight, and nobody
+ *  can see it; what the hand is on is whatever is under the cursor. So that
+ *  is what the wheel goes toward, what a drag turns round, and what stays
+ *  under the cursor when the view is slid. `S.target` and `S.dist` only
+ *  follow, for the scale, the labels, the near plane and the address.
+ * ------------------------------------------------------------------ */
+const DIST_MIN = 5.0, DIST_MAX = 2400;
+const basisOf = (yaw,pitch) => {
+  const f=forwardOf(yaw,pitch), r=V3.norm(V3.cross([0,1,0],f));
+  return [r, V3.norm(V3.cross(f,r)), f];                       // the first of them is to the LEFT, in this frame
+};
+/* the eye goes here, looking the way S.yaw and S.pitch say */
+function setEye(e){ S.target = V3.add(e, V3.scale(camForward(), S.dist)); }
+/* what is under a point of the page. The sky, and hills far behind everything
+   one is busy with, are taken to be as far off as the pivot is */
+function seenAt(x,y,most){
+  const rc=$('#gl').getBoundingClientRect(), e=camEye();
+  const p=R.point(x-rc.left, y-rc.top);
+  if(p && V3.dist(p,e) < Math.max(S.dist*most, 60)) return p;
+  const d=rayFromScreen(x,y).d;
+  return V3.add(e, V3.scale(d, Math.max(S.dist, 40)));
 }
+const seenAhead = most => seenAt(innerWidth/2, innerHeight/2, most);
+/* What buildView will not draw from, the state may not hold either, or a hand
+   that has gone into the ground has all that way to come back before anything
+   moves. Out of the dark at the head of a passage one comes up into the
+   court, on one's feet. */
+function settle(){
+  const e=camEye(), [low,high]=ground(e[0],e[2],e[1]);
+  const y = e[1] < low-4.6 ? low+STAND_EYE : Math.min(Math.max(e[1], low+EYE_LOW), high);
+  if(y!==e[1]) S.target=[S.target[0], S.target[1]+y-e[1], S.target[2]];
+}
+/* Toward a thing or away from it: afterwards it is k times as far off, and
+   still under the cursor. The last steps do not shrink to nothing, or a wall
+   could never be passed: a quarter of a meter to a notch of the wheel. */
+const LEAST = 1.9;
+function zoomAt(P,k){
+  const e=camEye(), v=V3.sub(P,e), d=Math.max(0.01,V3.len(v));
+  const go = k<1 ? Math.max(d*(1-k), -Math.log(k)*LEAST) : -Math.max(d,4)*(k-1);
+  const to = V3.add(e, V3.scale(v, go/d));
+  if(k>1 && Math.hypot(to[0]-160,to[1],to[2]-245) > DIST_MAX+200) return d;
+  const f=camForward();
+  S.dist = clamp(V3.dot(V3.sub(P,to),f), DIST_MIN, DIST_MAX);
+  setEye(to); settle();
+  return d-go;
+}
+/* round a thing, which keeps its place on the screen */
+function turnAbout(P,dy,dp){
+  const v=V3.sub(camEye(),P), a=basisOf(S.yaw,S.pitch), was=[S.yaw,S.pitch];
+  const go = q => {
+    S.yaw=was[0]+dy; S.pitch=clamp(was[1]+q, -1.4, 1.48);
+    const b=basisOf(S.yaw,S.pitch); let e=P;
+    for(let i=0;i<3;i++) e=V3.add(e, V3.scale(b[i], V3.dot(v,a[i])));
+    setEye(e); return e;
+  };
+  const e=go(dp);
+  if(dp<0 && e[1] < ground(e[0],e[2],e[1])[0]+EYE_LOW) go(0);     // as low as it goes: on round, and no lower
+  settle();
+}
+/* the head turns, and the feet stay */
+function turnHead(dy,dp){
+  const e=camEye();
+  S.yaw+=dy; S.pitch=clamp(S.pitch+dp, -1.4, 1.48);
+  setEye(e);
+}
+/* On one's feet one looks about; from the air one goes round what is looked at. */
+function standing(){
+  const e=camEye();
+  return Math.abs(e[1]-floorAt(e[0],e[2])) < 3.2 || Math.abs(e[1]-ground(e[0],e[2],e[1])[0]) < 3.2;
+}
+/* sideways and up, so that what is `deep` meters off keeps with the hand */
+function slide(dx,dy,deep){
+  const [r,u]=basisOf(S.yaw,S.pitch), k=2*deep*Math.tan(fovNow()*DEG/2)/(R.cssH||1);
+  S.target=V3.add(S.target, V3.add(V3.scale(r,dx*k), V3.scale(u,dy*k)));
+  settle();
+}
+const deepOf = P => Math.max(1, V3.dot(V3.sub(P,camEye()), camForward()));
 
 /* yaw/pitch that look from `eye` at `at` */
 function aimAt(eye,at){
@@ -102,10 +161,12 @@ function aimAt(eye,at){
   return { yaw:Math.atan2(d[0],d[2]), pitch:Math.asin(clamp(-d[1],-1,1)) };
 }
 
-/* ---- resolve a spec's anchor: {L:[xCubits,zCubits,y]} or {W:[x,y,z]} ---- */
+/* ---- resolve a spec's anchor: {L:[xCubits,zCubits,y]}, {W:[x,y,z]}, or
+        {G:[x,z,h]}, which is h meters over whatever the ground is there ---- */
 function anchor(a){
   if(!a) return [150,10,240];
   if(a.W) return a.W.slice();
+  if(a.G) return [ a.G[0], floorAt(a.G[0],a.G[1])+a.G[2], a.G[1] ];
   const w = precinctToWorld(a.L[0], a.L[1]);
   return [ w[0], a.L[2]===undefined?0:a.L[2], w[1] ];
 }
@@ -122,9 +183,9 @@ function resolveView(v){
   /* only carry `section` when the spec actually states it, so a viewpoint
      that says nothing about it leaves the current setting alone */
   if('section' in v) out.section = !!v.section;
-  if(v.mode==='stand'){
-    const p=anchor(v.pos);
-    const eye=[p[0], floorAt(p[0],p[2]) + STAND_EYE, p[2]];
+  if(v.mode==='stand' || v.eye){
+    const p=anchor(v.eye || v.pos);
+    const eye=v.eye ? p : [p[0], floorAt(p[0],p[2]) + STAND_EYE, p[2]];
     const look=anchor(v.lookAt);
     const a=aimAt(eye,look);
     out.yaw=a.yaw; out.pitch=a.pitch;
@@ -143,11 +204,19 @@ function resolveView(v){
 }
 
 /* ================================================================== *
- *  where the floor is—defined in 55-build-temple.js, because the crowd
- *  placement needs the same answer a standing viewpoint gets. One function, or
- *  the figures end up standing above the ground.
+ *  where the floor is. The figures were stood on the same one, by the
+ *  builder's own groundHeightAt (util/web/extras.js wrote it down).
  * ================================================================== */
-const floorAt = groundHeightAt;
+const floorAt = (x,z) => R.floor(x,z);
+
+/* A viewpoint gives its field of view upright, for a screen wider than it is
+   tall. On a phone held upright that would be a slit, so it is opened: not by
+   as much as would show the same breadth, which would bend everything at the
+   top and the bottom, but by half of it. */
+const fovNow = () => {
+  const a = (R.cssW||1)/(R.cssH||1);
+  return a >= 1 ? S.fov : 2*Math.atan(Math.tan(S.fov*DEG/2)/Math.sqrt(a))/DEG;
+};
 
 /* ================================================================== *
  *  flights
@@ -231,15 +300,9 @@ function initInput(){
                        id:e.pointerId, t0:performance.now(),
                        sx:e.clientX, sy:e.clientY });
 
-  /* Slide the pivot across the screen—the right button, shift-drag, and a
-     two-finger drag all mean this. */
-  const slide = (dx,dy)=>{
-    const f=forwardOf(S.yaw,S.pitch);
-    const right=V3.norm(V3.cross([0,1,0],f));
-    const up=V3.norm(V3.cross(f,right));
-    const k=S.dist*0.0016;
-    S.target=V3.add(S.target, V3.add(V3.scale(right,-dx*k), V3.scale(up,dy*k)));
-  };
+  /* where the hand took hold. A ring marks what a drag turns round. */
+  const ring=document.createElement('div'); ring.id='hold'; document.body.appendChild(ring);
+  const letGo = ()=>{ ring.classList.remove('on'); cv.style.cursor=''; };
 
   const pointerDown = e=>{
     /* Capture is an optimisation, not the state. It throws NotFoundError for a
@@ -250,8 +313,9 @@ function initInput(){
     try{ cv.setPointerCapture?.(e.pointerId); }catch(err){}
     pts.set(e.pointerId,[e.clientX,e.clientY]);
     S.flight=null;
+    zoom.go=0;
     if(pts.size===1){ drag=anchor(e); gest=null; }
-    else { drag=null; if(pts.size===2) gest=twoUp(); }   // no stale anchor
+    else { drag=null; letGo(); if(pts.size===2) gest=twoUp(); }   // no stale anchor
   };
   const pointerMove = e=>{
     if(!pts.has(e.pointerId)) return;
@@ -263,14 +327,12 @@ function initInput(){
       /* apart and together is the zoom; the midpoint carries the pan, so the
          two work in the same gesture the way they do everywhere else.
 
-         THROUGH `dolly`, WHICH IS WHERE THE WHEEL GOES TOO. Shrinking the arm
-         on its own is not zooming in, it is winding a five-meter arm shorter
-         and shorter, and at the limit the fingers stopped doing anything at
-         all: on a phone you could pinch your way down to the middle of the
-         platform and not one pixel further toward the Antonia, because the arm
-         was already as short as it goes and nothing was moving the pivot. */
-      dolly(gest.d/g.d);
-      slide(g.x-gest.x, g.y-gest.y);
+         Both are about what lies between the fingers when they come down. */
+      if(!gest.P) gest.P=seenAt(gest.x,gest.y,3);
+      g.P=gest.P;
+      const left=zoomAt(g.P, gest.d/g.d);
+      slide(g.x-gest.x, g.y-gest.y, deepOf(g.P));
+      if(left<0.4) g.P=null;
       gest=g;
       return;
     }
@@ -278,9 +340,20 @@ function initInput(){
     const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
     drag.x=e.clientX; drag.y=e.clientY;
     drag.moved += Math.abs(dx)+Math.abs(dy);
-    if(drag.btn===2 || e.shiftKey){ slide(dx,dy); return; }
-    S.yaw   -= dx*0.0042;
-    S.pitch  = clamp(S.pitch - dy*0.0038, -1.4, 1.48);
+    if(drag.moved<4) return;                                     // a click that shook a little
+    const pan = drag.btn===1 || drag.btn===2 || e.shiftKey || e.ctrlKey;
+    if(drag.how!==(pan?'pan':'turn')){
+      drag.how = pan?'pan':'turn';
+      drag.P = seenAt(drag.x, drag.y, pan?3:2);
+      drag.deep = deepOf(drag.P);
+      drag.head = !pan && standing();
+      cv.style.cursor='grabbing';
+      ring.style.transform=`translate(${drag.x}px,${drag.y}px)`;
+      ring.classList.toggle('on', !pan && !drag.head && e.pointerType==='mouse');
+    }
+    if(pan) slide(dx,dy,drag.deep);
+    else if(drag.head){ const k=fovNow()*DEG/(R.cssH||1); turnHead(dx*k,-dy*k); }
+    else turnAbout(drag.P, -dx*0.0036, dy*0.0036);
   };
   /* A tap is the pointer that came down alone, moved almost nowhere, and left
      before anything else touched the glass. Lifting one finger of a pinch
@@ -296,7 +369,7 @@ function initInput(){
     if(pts.size===1){
       const [id,p]=[...pts.entries()][0];
       drag={ x:p[0], y:p[1], btn:0, moved:99, id, t0:0, sx:p[0], sy:p[1] };
-    } else if(pts.size===0) drag=null;
+    } else if(pts.size===0) { drag=null; letGo(); }
   };
   cv.addEventListener('pointerdown', pointerDown);
   cv.addEventListener('pointermove', pointerMove);
@@ -304,22 +377,33 @@ function initInput(){
   cv.addEventListener('pointercancel', pointerLift);
   cv.addEventListener('contextmenu', e=>e.preventDefault());
 
-  /* A NEW WINDOW IS A NEW QUESTION about how many pixels the frame is worth:
-     a phone turned to landscape, or a desktop window pulled small, may well
-     afford the resolution the governor took away, so it measures again from
-     the top rather than living with what the old window settled on.
+  cv.addEventListener('mousedown', e=>{ if(e.button===1) e.preventDefault(); });   // or the browser scrolls
 
-     ON WIDTH, THOUGH, NOT ON THE EVENT. A phone fires `resize` every time the
-     address bar slides in or out, which changes the height by a tenth and the
-     width by nothing; taken at face value, a couple of swipes would reset the
-     governor repeatedly and it would spend its life walking back down. */
-  addEventListener('resize', ()=>{ if(cv.clientWidth !== R.cssW) R.resetScale(); });
-
+  /* A mouse counts in notches of a hundred, Firefox in lines, and two fingers
+     drawn apart on a trackpad come as a wheel with Ctrl down and small steps. */
   cv.addEventListener('wheel', e=>{
     e.preventDefault();
     S.flight=null;
-    dolly(Math.exp(clamp(e.deltaY,-220,220)*0.0013));
+    let d = e.deltaY*(e.deltaMode===1 ? 33 : e.deltaMode===2 ? 400 : 1);
+    if(e.ctrlKey && Math.abs(d)<50) d*=7;
+    const now=performance.now();
+    if(!zoom.P || now-zoom.t>250 || Math.hypot(e.clientX-zoom.x,e.clientY-zoom.y)>5){
+      zoom.x=e.clientX; zoom.y=e.clientY; zoom.P=seenAt(zoom.x,zoom.y,3);
+    }
+    zoom.t=now;
+    zoom.go=clamp(zoom.go+clamp(d,-220,220)*0.0013, -1.2, 1.2);
   }, {passive:false});
+
+  /* twice on a thing: over to it, most of the way */
+  cv.addEventListener('dblclick', e=>{
+    const rc=cv.getBoundingClientRect(), P=R.point(e.clientX-rc.left,e.clientY-rc.top);
+    if(!P) return;
+    const from=camEye(), v=V3.sub(from,P), d=V3.len(v);
+    const to=V3.add(P, V3.scale(v, Math.min(d, Math.max(d*0.3,3))/d));
+    to[1]=Math.max(to[1], ground(to[0],to[2],to[1])[0]+1.2);
+    flyTo({eye:{W:to}, lookAt:{W:P}, fov:S.fov});
+    const F=S.flight; F.goal.target=P.slice(); F.goal.dist=Math.max(1,V3.dist(to,P)); F.look1=P.slice(); F.lift=0;
+  });
 
   /* MODIFIERS COME OFF THE EVENT, not off their own keyup. Ctrl with an arrow
      can hand focus to the browser or the window manager, and then the keyup for
@@ -361,11 +445,20 @@ function initInput(){
   addEventListener('blur', ()=>S.keys.clear());
 }
 
-/* The arrows do what dragging does—swing the camera round the subject and
-   raise or lower it—and with Ctrl held, what the wheel does: in and out.
-   Eased over about a tenth of a second, or every press is a jolt. Dollying is
-   exponential, like the wheel, so a step covers the same fraction of the
-   distance whether you are across the valley or in the porch. */
+/* the wheel runs out over a tenth of a second or so, and does not jump */
+const zoom = { go:0, P:null, x:0, y:0, t:0 };
+function stepZoom(dt){
+  if(!zoom.go || S.flight){ zoom.go=0; return; }
+  let a=zoom.go*(1-Math.exp(-dt/65)); if(Math.abs(zoom.go)<0.004) a=zoom.go;
+  zoom.go-=a;
+  if(!zoom.P) zoom.P=seenAt(zoom.x,zoom.y,3);
+  if(zoomAt(zoom.P, Math.exp(a))<0.4) zoom.P=null;              // there, and through: what is next?
+}
+
+/* The arrows do what dragging does: round what is in the middle of the
+   screen, or, on one's feet, looking about. With Ctrl held, in and out of it
+   and sideways. Eased over about a tenth of a second, or every press is a jolt. */
+let ahead=null;
 const orbVel = [0,0,0,0];
 function stepOrbit(dt){
   if(S.flight || !arrowsNavigate()){
@@ -384,12 +477,17 @@ function stepOrbit(dt){
   orbVel[1] = lerp(orbVel[1], ay*spd*0.8, kv);
   orbVel[2] = lerp(orbVel[2], az*spd*1.1, kv);
   orbVel[3] = lerp(orbVel[3], sx*spd, kv);
-  S.yaw  += orbVel[0]*h;
-  S.pitch = clamp(S.pitch + orbVel[1]*h, -1.4, 1.48);
-  if(orbVel[2]) dolly(Math.exp(orbVel[2]*h));
+  for(let i=0;i<4;i++) if(Math.abs(orbVel[i])<0.002) orbVel[i]=0;
+  if(!orbVel.some(v=>v)){ ahead=null; return; }
+  if(!ahead) ahead={ P:seenAhead(2), head:standing() };
+  if(orbVel[0]||orbVel[1]){
+    if(ahead.head) turnHead(-orbVel[0]*h*0.7, -orbVel[1]*h*0.7);
+    else turnAbout(ahead.P, orbVel[0]*h, orbVel[1]*h);
+  }
+  if(orbVel[2] && zoomAt(ahead.P, Math.exp(orbVel[2]*h))<0.4) ahead=null;
   /* STRAFE, with Ctrl and left or right: the pivot slides along the camera's
      own right, level, so the view tracks sideways instead of swinging round.
-     Scaled by the arm like the dolly is, or it crawls across the valley and
+     Scaled by the arm, or it crawls across the valley and
      tears past inside the porch. `right` is cross(forward, up) with up +Y,
      which in this frame (+X east, +Z south) is (-f.z, 0, f.x). */
   if(orbVel[3]){
@@ -398,6 +496,7 @@ function stepOrbit(dt){
     const step = orbVel[3]*h*S.dist*0.62;
     S.target = [ S.target[0] + (-f[2]/rl)*step, S.target[1],
                  S.target[2] + ( f[0]/rl)*step ];
+    settle(); ahead=null;
   }
 }
 
@@ -430,13 +529,22 @@ function pick(sx,sy){
      wireframe box round something and leave it there. Nothing, then. */
   if(!S.ui) return;
   const {o,d}=rayFromScreen(sx,sy);
+  /* A box is mostly air, and a ray that comes down in the town goes on through
+     the Temple's boxes behind it. So first where it meets the ground: nothing
+     farther off than that is seen. */
+  const g=S.layers.city ? groundHit(o,d) : null, reach=g ? g.t+25 : Infinity;
   const hits=[];
   for(const p of parts){
-    if(!partVisible(p)) continue;
+    if(p.place || !partVisible(p)) continue;
     const t=rayAabb(o,d,p.min,p.max);
-    if(t!==null) hits.push({p,t});
+    if(t===null || t>reach) continue;
+    hits.push({p,t});
   }
-  if(!hits.length){ closeInfo(); select(null); return; }
+  if(!hits.length){
+    const p=g && placeAt(g.x,g.z);
+    if(p){ select(p,false); return; }
+    closeInfo(); select(null); return;
+  }
   hits.sort((a,b)=>a.t-b.t);
   const near=hits[0].t;
   /* prefer the most specific thing the ray actually goes through, among
@@ -445,7 +553,57 @@ function pick(sx,sy){
   cand.sort((a,b)=>a.p.extent-b.p.extent);
   select(cand[0].p);
 }
+/* down the ray until it is under the ground, by strides that shorten as the
+   ground comes near */
+function groundHit(o,d){
+  let t=0;
+  for(let i=0;i<400 && t<9000;i++){
+    const x=o[0]+d[0]*t, y=o[1]+d[1]*t, z=o[2]+d[2]*t;
+    if(d[1]>=0 && y>200) return null;
+    const h=y-floorAt(x,z);
+    if(h<0.05) return {t,x,z};
+    t+=Math.max(0.6,h*0.5);
+  }
+  return null;
+}
+/* the place a point on the ground belongs to. The outlines come in the order
+   they are to be asked: the pool before the city it is in. */
+function placeAt(x,z){
+  for(const q of R.head.land.places||[]){
+    if(q.ring){
+      let c=false;
+      for(let i=0,j=q.ring.length-1;i<q.ring.length;j=i++){
+        const a=q.ring[i], b=q.ring[j];
+        if((a[1]>z)!==(b[1]>z) && x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0]) c=!c;
+      }
+      if(!c) continue;
+    } else {
+      let near=false;
+      for(let i=1;i<q.line.length && !near;i++){
+        const a=q.line[i-1], b=q.line[i], ux=b[0]-a[0], uz=b[1]-a[1];
+        const k=clamp(((x-a[0])*ux+(z-a[1])*uz)/(ux*ux+uz*uz||1),0,1);
+        near=Math.hypot(x-a[0]-k*ux, z-a[1]-k*uz)<q.r;
+      }
+      if(!near) continue;
+    }
+    return partById.get(q.key)||null;
+  }
+  return null;
+}
+/* what has a panel and no building of its own stands in the same list as the
+   parts, so that the index, the labels and a link can name it like any other */
+function layPlaces(){
+  for(const id in PLACES){
+    const [x,z,h]=PLACES[id], at=[x,floorAt(x,z)+h,z], old=parts.find(p=>p.id===id);
+    if(old) parts.splice(parts.indexOf(old),1);
+    parts.push({ id, key:id, name:INFO[id].n, at, min:at, max:at, size:[0,0,0],
+                 center:at, extent:1e9, place:true });
+  }
+  const k=parts.find(p=>p.id==='kidron');            // a valley is its ground, not a box
+  if(k) k.place=true;
+}
 function partVisible(p){
+  if(p.place) return S.layers.city;
   if(p.id==='square') return S.layers.overlay;
   /* the two innermost rooms are only there to be found when cut open */
   if(p.id==='debir' || p.id==='hekhal') return S.section;
@@ -453,14 +611,19 @@ function partVisible(p){
   return true;
 }
 
+/* The wireframe helps when you have just clicked something. On a passage it
+   only gets in the way of the view it is meant to be showing, a hillside has no
+   box to draw, and with the interface hidden nothing says what it is round. */
+function markPicked(box){
+  const p=S.selected;
+  if(p && box!==false && S.ui && !p.place) R.pick(p.min,p.max); else R.pick(null);
+}
 function select(p, box){
   S.selected = p;
   /* Picking something is leaving the passage you were on, and the address bar
      says one or the other. `gotoPassage` sets its index back afterwards. */
   if(p){ S.passageIdx = -1; syncPassageList(); }
-  /* the wireframe helps when you have just clicked something; on a passage
-     it only gets in the way of the view it is meant to be showing */
-  R.setSelection((p && box!==false) ? [p.min,p.max] : null);
+  markPicked(box);
   if(p) showInfo(p.key||p.id, p.name);
   syncPlanList();
 }
@@ -518,24 +681,15 @@ function closeInfo(){
 /* ================================================================== *
  *  layers & the section plane
  * ================================================================== */
+/* The plane runs down the middle of the house, and the south of it goes, down to
+ * the floors: util/web/cut.py shows where the walls stood on them. */
+const SECTION = (()=>{
+  const p = precinctToWorld(100, AXIS_Z);
+  return [V_SOUTH[0], V_SOUTH[1], V_SOUTH[0]*p[0]+V_SOUTH[1]*p[1], CUT_FLOOR];
+})();
 function setSection(on){
   S.section=on;
-  S.layers.interior=on;
   $('#tSection').checked=on;
-  const N=[V_SOUTH[0],0,V_SOUTH[1]];
-  const P=precinctToWorld(100, AXIS_Z);
-  S.clip[0]=N[0]; S.clip[1]=0; S.clip[2]=N[2];
-  S.clip[3]=-(N[0]*P[0]+N[2]*P[1]);
-}
-function layerOn(l){
-  if(l==='nodraw')   return false;      // pickable volumes with no geometry
-  if(l==='interior') return S.section;
-  if(l==='overlay')  return S.layers.overlay;
-  if(l==='grid')     return S.layers.grid;
-  if(l==='roofs')    return S.layers.roofs;
-  if(l==='people')   return S.layers.people;
-  if(l==='city')     return S.layers.city;
-  return true;
 }
 
 /* ================================================================== *
@@ -558,6 +712,10 @@ function buildPassageList(){
   box.innerHTML='';
   PASSAGES.forEach((t,i)=>{
     const [cls,tip]=CONF[t.conf]||CONF.court;
+    if(t.h){
+      const h=document.createElement('div'); h.className='zh'; h.textContent=t.h;
+      box.appendChild(h);
+    }
     const b=document.createElement('button');
     b.className='passage';
     b.innerHTML=`<span class="ref"><i class="${cls}" title="${tip}"></i>${t.ref}</span>`+
@@ -631,8 +789,8 @@ function syncPlanList(){
    tunnel gate flies you to an empty hillside. */
 function ensureLayersFor(key){
   if(key==='square' && !S.layers.overlay) $('#tSquare').click();
-  if((key==='street'||key==='wilson'||key==='barclay'||key==='warren') &&
-     !S.layers.city) $('#tCity').click();
+  if((key==='street'||key==='wilson'||key==='barclay'||key==='warren'||
+      key==='kidron'||PLACES[key]) && !S.layers.city) $('#tCity').click();
 }
 function goToKey(key){
   showInfo(key);
@@ -640,13 +798,11 @@ function goToKey(key){
   const p=parts.find(q=>q.key===key) || parts.find(q=>q.id===key);
   if(p){
     select(p);
-    if(key==='hekhal'||key==='debir') setSection(true);
+    const own = PLAN_VIEWS[key] || (PLACE_VIEWS[key] && PLACE_VIEWS[key].plan && PLACE_VIEWS[key]);
+    if(own) return flyTo(own);
     const r=Math.max(p.size[0],p.size[1],p.size[2]);
-    const az = (key==='sanctuary'||key==='porch'||key==='hekhal'||key==='debir'||
-                key==='altar'||key==='nicanor'||key==='women') ? 100 : 135;
     flyTo({ mode:'orbit', target:{W:p.center}, dist:clamp(r*1.75,26,900),
-            pitch:key==='hekhal'||key==='debir'?0.05:0.26, azimuth:az,
-            fov:55, section:(key==='hekhal'||key==='debir') });
+            pitch:0.26, azimuth:135, fov:55, section:false });
   }
 }
 
@@ -724,8 +880,8 @@ function updatePins(){
 function updateHud(){
   $('#needle').style.transform=`rotate(${S.yaw*180/Math.PI+180}deg)`;
   /* scale bar */
-  const h=R.cssH||1;                        // measured once, in Renderer.resize
-  const mPerPx = 2*S.dist*Math.tan(S.fov*DEG/2)/h;
+  const h=R.cssH||1;                        // measured once a frame, by the stage
+  const mPerPx = 2*S.dist*Math.tan(fovNow()*DEG/2)/h;
   const targetPx=104;
   let m = mPerPx*targetPx;
   const pow=Math.pow(10,Math.floor(Math.log10(m)));
@@ -871,12 +1027,6 @@ function initUI(){
   tog('tGrid',    v=>S.layers.grid=v);
   tog('tSection', v=>setSection(v));
 
-  $('#sSun').oninput=e=>{
-    S.hour=parseFloat(e.target.value);
-    const hh=Math.floor(S.hour), mm=Math.round((S.hour-hh)*60);
-    $('#sunOut').textContent=`${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`;
-  };
-
   $('#bReset').onclick=()=>{
     setSection(false); closeInfo(); select(null);
     flyTo(VIEWS.aerial);
@@ -885,7 +1035,7 @@ function initUI(){
     document.body.classList.toggle('uiHidden', !on);
     S.ui = on;
     /* and take the wireframe with it—the panel it belongs to is gone */
-    if(!on) select(null);
+    if(!on) select(null); else markPicked(S.passageIdx<0);
   };
   $('#bHide').onclick=()=>setUI(false);
   $('#uiShow').onclick=()=>setUI(true);
@@ -910,31 +1060,24 @@ async function boot(){
   });
 
   try{
-    say(0.02,'starting the renderer');
+    say(0.01,'starting the renderer');
     await tick();
-    R = new Renderer($('#gl'));
+    const parcels = order(DATA, ['head', 'land', 'sky', 'far']);      // on their way while the renderer is got ready
+    R = new Stage($('#gl'));
+    R.onlost = () => {
+      toast('The graphics card has let the picture go. <a href="">Load it again</a> to carry on.', 1e9);
+    };
+    const head = await R.load(say, parcels);
 
-    /* build phase by phase, yielding to the browser between each, so the
-       progress bar moves and the tab stays responsive */
-    const B = new Builder();
-    for(let i=0;i<SCENE_STEPS.length;i++){
-      const [label,fn] = SCENE_STEPS[i];
-      say(0.06 + 0.66*(i/SCENE_STEPS.length), label);
-      await tick();
-      fn(B);
-    }
-    say(0.74,'compiling the geometry');
-    await tick();
-    scene = finishScene(B);
-
-    say(0.80,'cutting the stone textures');
-    await tick();
-    R.setScene(scene);
-
-    parts = scene.parts;
+    /* the parts one can pick, each with its box */
+    parts = head.site.parts.map(p=>{
+      const size=[0,1,2].map(k=>p.max[k]-p.min[k]);
+      return Object.assign(p,{ size, center:[0,1,2].map(k=>(p.max[k]+p.min[k])/2),
+                               extent:Math.hypot(size[0],size[1],size[2]) });
+    });
+    layPlaces();
     partById = new Map(parts.map(p=>[p.id,p]));
-    say(0.94,'lighting the courts');
-    await tick();
+    layMarks();
 
     initUI(); initInput(); buildPins(); initSheets();
     setSection(false);
@@ -970,10 +1113,6 @@ async function boot(){
     if(S.flight) S.flight.dur=1;            // arrive, rather than fly there
 
     /* 3. the switches, over the top of whatever step 2 decided */
-    if(q.has('hour')){
-      S.hour=clamp(parseFloat(q.get('hour'))||9, 5.2, 18.8);
-      $('#sSun').value=S.hour; $('#sSun').dispatchEvent(new Event('input'));
-    }
     if(q.get('plain')==='1'){ setTog('tCity',false); setTog('tPeople',false); }
     for(const [k,id] of [['roofs','tRoofs'],['people','tPeople'],['city','tCity'],
                          ['labels','tLabels'],['fire','tFire']])
@@ -986,15 +1125,22 @@ async function boot(){
     if(q.has('fov')) S.fov=clamp(parseFloat(q.get('fov'))||55, 20, 100);
     if(q.has('cam')) applyCam(q.get('cam'));
 
-    say(1,`${(scene.stats.tris/1000).toFixed(0)}k triangles`+
-          (R.rendererName?` · ${R.rendererName.slice(0,52)}`:''));
+    /* 5. see what the machine can do, on the picture it is about to show */
+    say(0.97,'opening the gates');
+    await tick();
+    syncStage(); if(S.flight) stepFlight(1e6);
+    R.open(viewNow());
+    say(1,R.rendererName ? R.rendererName.slice(0,60) : 'ready');
     await tick();
     $('#boot').classList.add('gone');
     setTimeout(()=>{ const b=$('#boot'); if(b) b.remove(); }, 900);
+    await tick();
+    R.measure(viewNow());                                // behind the curtain as it goes up
+    R.spare().catch(e=>console.warn(e));                  // what only the cutaway draws with
 
     if(!q.toString())
-      toast('Drag to look, arrows to move, wheel to zoom. Click any part of the '+
-            'model to read its description. <b>H</b> for the interface.', 7200);
+      toast('Drag to turn, right-drag to slide, wheel to zoom to the cursor. Double-click '+
+            'a place to go to it. <b>H</b> for the interface.', 7200);
     loop();
   }catch(err){
     console.error(err);
@@ -1010,75 +1156,54 @@ function toast(html, ms){
   toastTimer=setTimeout(()=>t.classList.remove('on'), ms||3000);
 }
 
+/* ---- what is laid over the place: the 500-cubit square and the grid ---- */
+function layMarks(){
+  const O=SQ_NW, X=U_EAST, Z=V_SOUTH, L=SQ_SIDE, w=0.75, sq=[], gr=[];
+  for(const [a,b] of [[[-w,-w],[L+w,w]],[[-w,L-w],[L+w,L+w]],[[-w,w],[w,L-w]],[[L-w,w],[L+w,L-w]]])
+    sq.push(...boxTris(O,X,Z,[a[0],0.10,a[1]],[b[0],0.55,b[1]]));
+  for(const [x,z] of [[0,0],[L,0],[L,L],[0,L]])      // posts, so that it reads from the air
+    sq.push(...boxTris(O,X,Z,[x-1.1,0.1,z-1.1],[x+1.1,6.6,z+1.1]));
+  for(let i=0;i<=10;i++){                            // every fifty cubits
+    const t=cu(i*50);
+    gr.push(...boxTris(O,X,Z,[t-0.15,0.09,0],[t+0.15,0.15,L]),
+            ...boxTris(O,X,Z,[0,0.09,t-0.15],[L,0.15,t+0.15]));
+  }
+  R.life.mark('square',sq,[.90,.66,.28,1]);
+  R.life.mark('grid',gr,[.90,.66,.28,1]);
+}
+
 /* ---- the frame loop ---- */
+/* what the switches say, handed to the stage; it sees for itself what changed */
+function syncStage(){
+  const L=S.layers;
+  R.set({ roofs:L.roofs, people:L.people, city:L.city, fire:S.fire,
+          section:S.section, plane:SECTION, square:L.overlay, grid:L.grid });
+}
+/* THE NEAR PLANE is set by the nearest thing the eye can have: a fortieth of
+   the arm when it hangs in the air, and a fifth of its own height when it stands
+   on the pavement, whichever is less. */
+function viewNow(){
+  const eye=buildView();
+  const stand = eye[1] - floorAt(eye[0], eye[2]);
+  return { view:S.view, eye, fov:fovNow(), time:S.time,
+           near:clamp(Math.min(S.dist/40, stand/5), 0.30, 20) };
+}
 let last=performance.now();
 function loop(){
   const now=performance.now();
-  const dt=Math.min(64, now-last); last=now;
+  const dt=Math.min(64, now-last), gap=now-last; last=now;
 
   S.time = S.timePin!==null ? S.timePin : S.time + dt/1000;
   stepFlight(dt);
+  stepZoom(dt);
   stepOrbit(dt);
+  syncStage();
 
-  const eye=buildView();
-  const sv=sunVector(S.hour);
-
-  const focus = S.target;
-  /* THE SHADOW MAP'S FOOTPRINT. Taken from the orbit distance alone this was a
-     poor guess at how much ground is in frame: look down on the courts from a
-     little above and behind, and the distance to the target is 27 m while the
-     ground on screen runs to three hundred. The floor of 42 gave a box 128 m
-     across—barely the Azarah—so most of the courts' own shadows were simply
-     absent, and the patch that had them tracked the camera. 90 puts the box at
-     256 m, which covers the sacred precinct with the edges still crisp.
-     And the ceiling comes DOWN, because the normal offset is 1.6 shadow texels
-     in world meters: at the old 520 that is over a meter and a half, which lifts
-     every shadow clean off the thing casting it. 256 is the most this one map
-     will carry and still read, and it covers the platform.
-
-     BOTH NUMBERS ARE READ THROUGH THE QUANTISER, which rounds UP to a power of
-     two—so they have to BE powers of two or they buy the tier above. 260 asks
-     for 512 and gets the washed-out case back; 256 asks for 256.
-
-     AND THE FACTOR IS 1, NOT 0.7. Seven tenths is roughly what fills the frame
-     at the focus's own depth, but the ground does not stop there: tilt down from
-     160 m up and it runs on past the focus to the edge of the picture. At 0.7 a
-     170 m orbit asked for 119 and bought the 128 tier, which cut the western
-     colonnade's roof shadow off half way along its length—and since the box
-     rides the focus, the place it cut moved with the camera. What is left of the
-     boundary now falls on the fade, out at the 512 m edge. */
-  const focusRadius = clamp(S.dist, 90, 256);
-
-  /* THE NEAR PLANE, scaled to what the camera is doing and to how many bits
-     the depth buffer turned out to have. Orbiting, the working distance is the
-     orbit radius and a fortieth of it clips nothing you could see anyway.
-     Standing in the model you can put your face against a wall, so it has to
-     stay small—and on a sixteen-bit buffer everything is pushed out by the
-     same factor again, which is what makes an iPad hold together.
-
-     WHICH OF THE TWO IT IS, IS NOT THE MODE. The guide's ground-level
-     viewpoints are orbits now, with the eye on the pavement and the pivot a
-     hundred meters down a colonnade: a fortieth of THAT is three and a half
-     meters, and it cut away the floor at your feet—the bottom of the picture
-     became a band of whatever lay under the paving. What decides it is how far
-     the eye is off the ground beneath it, because that is the nearest surface
-     an eye standing anywhere has. A fifth of the drop keeps the pavement, and
-     up in the air it is the orbit radius that wins, exactly as before. */
-  const dk = R.depthBits<=16 ? 3.0 : 1.0;
-  const stand = eye[1] - floorAt(eye[0], eye[2]);
-  const near = clamp(Math.min(S.dist/40, stand/5)*dk, 0.30*dk, 20);
-
-  R.render({
-    view:S.view, camPos:eye, fov:S.fov, near,
-    sunDir:sv.dir, sunAlt:sv.alt,
-    focus, focusRadius,
-    clip:S.clip, clipOn:S.section,
-    lights: FIRE_LIGHTS.filter(l=>!l.indoor || S.section),
-    time: S.time,
-    fire: S.fire,
-    fogDensity: 0.00016,
-    layerOn,
-  });
+  const v=viewNow();
+  R.frame(v, gap);
+  /* every stone is wanted only near by; from far off the large faces do */
+  if(!R.asked && !(R.hand && Math.hypot(v.eye[0]-160, v.eye[1], v.eye[2]-245) > 520))
+    R.nearer();
 
   updatePins(); updateHud(); stepURL(now);
   requestAnimationFrame(loop);
@@ -1089,8 +1214,7 @@ function loop(){
  *
  *  `?cam=` used to be an input only, so the only way to say where you were
  *  looking was to press V and paste what it printed. The address bar now
- *  carries the whole view—camera, mode, hour, switches, which page of the
- *  rail is open and which passage or structure it is on—and a link is
+ *  carries the whole view—camera, switches, which page of the rail is open and which passage or structure it is on—and a link is
  *  therefore just a link: copy it out of the bar and it comes back up as you
  *  left it.
  *
@@ -1106,10 +1230,10 @@ const URL_CHECK = 150, URL_SETTLE = 400;
 
 function viewQuery(){
   const n = v => (Math.round(v*10)/10).toFixed(1);
+  const m = v => String(Math.round(v*100)/100);                 // close to, a hand's breadth is a different picture
   const e = camEye(), t = S.target;
-  const p = ['cam='+[e[0],e[1],e[2],t[0],t[1],t[2]].map(n).join(',')];
+  const p = ['cam='+[e[0],e[1],e[2],t[0],t[1],t[2]].map(m).join(',')];
   if(Math.abs(S.fov-55) > 0.05)  p.push('fov='+n(S.fov));
-  if(Math.abs(S.hour-10) > 0.005)p.push('hour='+(Math.round(S.hour*100)/100));
   /* where you are in the guide, or what you have picked—never both, because
      picking something clears the passage */
   if(S.passageIdx>=0)            p.push('passage='+S.passageIdx);
@@ -1172,7 +1296,7 @@ function applyCam(str){
   S.yaw=a.yaw; S.pitch=a.pitch;
 }
 
-return { boot, S, flyTo, goToKey, copyView, setUI:null };
+return { boot, S, flyTo, goToKey, copyView, viewNow, setUI:null, get stage(){ return R; } };
 })();
 
 if(document.readyState==='loading')

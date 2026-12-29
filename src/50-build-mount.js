@@ -10,16 +10,18 @@ const sstep = t => smoothstep(clamp(t,0,1));
 /* ------------------------------------------------------------------ *
  *  Ground level, meters relative to the esplanade (which is 0, and in
  *  reality about 740 m above sea level).
- *  Targets: the Herodian street west of the wall ≈ -30; the Ophel plaza
+ *  Targets: the street west of the wall, by its own levels; the Ophel plaza
  *  south of the steps ≈ -14; the Kidron bed east ≈ -80; the Upper City
  *  crest ≈ +30; the summit of the Mount of Olives ≈ +86.
  * ------------------------------------------------------------------ */
 function rawGround(x,z){
   let h = -13.5;                                     // shoulder of the hill
 
-  /* Tyropoeon valley—runs north–south just west of the wall */
-  const tvx = -22 + (z-100)*0.02;
-  h -= 21 * Math.exp(-sq2((x - tvx)/48));
+  /* Tyropoeon valley. Its bed passes under the platform's southwest corner and
+     runs up past the western wall toward the northwest, shallower as it goes,
+     so the street that climbs beside the wall lies more and more above it. */
+  const up = clamp((PLAT.SW[1]-z)/PLAT.SW[1], -0.4, 1);     // 0 at that corner, 1 at the next
+  h -= (10.5 - 6.5*up) * Math.exp(-sq2((x + 14 + 34*up)/44));
 
   /* the western hill: the Upper City */
   h += 50 * sstep((-x - 30)/230);
@@ -40,16 +42,22 @@ function rawGround(x,z){
   /* northward, up onto Bezetha */
   h += 30 * sstep((-z - 15)/200);
 
+  /* The street under the western wall. The ground lies just below its pavement,
+     and falls away or climbs from it over the next twenty-five meters; at the
+     street's southern end the two run together. */
+  const beside = sstep((z-(STREET_Z1-34))/34) * (1 - sstep((z-STREET_Z0)/40)) *
+                 (1 - sstep((STREET.west-6-x)/25)) * (1 - sstep((x+3)/22));
+  if(beside > 0) h = lerp(h, streetLevelAt(z) - lerp(x < STREET.west ? 0.35 : 0.9, -0.03,
+                                                     sstep((z-(STREET_Z0-16))/14)), beside);
+
   /* The plaza south of the Mount is a built terrace cut into the slope, and
      the great staircase stands on it. Carve the hillside down to it, or the
-     natural ground—about -15 here—rises through the lower steps. The
-     carve region is deliberately wider than the paving so the graded edge
-     falls outside it. */
-  const terrace = HULDAH_SILL - SOUTH_STAIR.rise*SOUTH_STAIR.n - 1.9;
-  const mx = 1 - sstep((Math.abs(x - GATES.double.at) - 58)/40);
-  const mz = 1 - sstep((Math.abs(z - (PLAT.SW[1]+32)) - 40)/34);
-  const m  = mx*mz;
-  if(m > 0) h = lerp(h, Math.min(h, terrace), m);
+     natural ground—about -15 here—rises through the lower steps; and down to
+     the slope that joins it to the street, as far as the corner. The carve is
+     deliberately wider than the paving so the graded edge falls outside it. */
+  const m = (1 - sstep((STREET.wall-x)/20)) * (1 - sstep((x-240)/40)) *
+            (1 - sstep((Math.abs(z - (PLAT.SW[1]+32)) - 40)/34));
+  if(m > 0) h = lerp(h, Math.min(h, southSlopeAt(x) - lerp(0.9, 1.9, sstep((x-20)/40))), m);
 
   return h;
 }
@@ -136,15 +144,76 @@ function outsidePlatform(x,z){
   return -best;
 }
 
-/* the threshold of the Huldah gates, and so the head of the southern
-   staircase: about ten meters below the esplanade, the passage ramping up
-   inside the wall to reach the pavement */
-const HULDAH_SILL = ESP - 9.2;
+/* the threshold of both Huldah gates, and so the head of the southern
+   staircase: 2,380 feet where the esplanade is 2,420 (Warren and Conder 1884,
+   pp. 158, 164-167), the passages ramping up inside the wall to the pavement */
+const HULDAH_SILL = ESP - 12.2;
 
-/* The Herodian street along the western wall: one value, shared by the street
-   itself and by everything that has to come down to meet it. Robinson's stair
-   was descending to groundLevel() while the paving sat 3.6 m higher. */
-const STREET_Y = ESP - 30.2;
+/* THE STREET'S LEVEL AT A STATION, and the only thing that knows it: the ground
+   beside it, Robinson's stair, the shops, the upper street and the ways up to
+   the gates all ask here. It is a line through the places where the height is
+   known (`STREET` in 40-data). */
+const STREET_Z0 = PLAT.SW[1] - STREET.levels[0][0];        // its southern end, and
+const STREET_Z1 = PLAT.SW[1] - STREET.levels[STREET.levels.length-1][0];     // northern
+function streetLevelAt(z){
+  const L = STREET.levels, d = PLAT.SW[1] - z;
+  for(let i=1;i<L.length;i++)
+    if(d < L[i][0]) return lerp(L[i-1][1], L[i][1],
+                                clamp((d-L[i-1][0])/(L[i][0]-L[i-1][0]), 0, 1));
+  return L[L.length-1][1];
+}
+
+/* THE SOUTHERN APPROACH, set out once, from the two gates and the stair: the
+   masonry, the ground it is cut into, the floor you stand on and the crowd all
+   read it. Along the foot of the wall runs one paved way, level with both
+   sills. The great stair climbs to it before the Double Gate. East of the stair
+   two buildings stand against it with their roofs at its level, and past the
+   Triple Gate it goes down a ramp to the street. At its western end the narrow
+   street comes up to it from the corner in long steps, over a row of shops,
+   and below those a paved slope joins the street to the plaza. */
+const SOUTH = (()=>{
+  const S = SOUTH_STAIR, inner = PLAT.SW[1]+1.9, sill = HULDAH_SILL;
+  const treads = Array.from({length:S.n-1}, (_,i)=> i%2 ? S.treadB : S.treadA);
+  const head = inner+5.9, foot = head + treads.reduce((a,b)=>a+b, 0);
+  const W = GATES.double.at - S.w/2, E = GATES.double.at + S.w/2, tg = GATES.triple.at;
+  const o = { inner, sill, plaza: sill - S.rise*S.n, treads,
+    head, foot, W, E,                          // of the great stair
+    west: W-19, east: E+19, south: foot+30.5,  // the plaza: about 100 feet of it
+    land: [tg-9, tg+9], out: inner+14.5,       // the Triple Gate's landing,
+    ramp: tg+9+40,                             //   and where its ramp ends
+    end: PLAT.SE[0]+5,                         // of the street to the southeast corner
+    houses: [[E+1.2, E+17.2], [tg-24.5, tg-11.5]], houseD: 12,
+    shops: inner+3.2,                          // the front of the shops at the west end
+    lane: inner+12 };                          // and the outer edge of the slope below
+  const r = mulberry32(4004);
+  o.baths = Array.from({length:9}, (_,i)=>
+    [GATES.double.at-40 + i*10.2 + (r()-0.5)*4, foot + 8 + (i%3)*8 + (r()-0.5)*3]);
+  return o;
+})();
+/* the paved slope from the street's corner to the plaza, and the stepped street
+   over the shops beside it, by x; each starts from the street where it meets it */
+const southSlopeAt = x => lerp(streetLevelAt((SOUTH.shops+SOUTH.lane)/2), SOUTH.plaza,
+  clamp((x-STREET.wall)/(SOUTH.west-STREET.wall), 0, 1));
+const southStepsAt = x => lerp(streetLevelAt((SOUTH.inner+SOUTH.shops)/2), SOUTH.sill,
+  clamp((x-STREET.wall)/(SOUTH.W-1-STREET.wall), 0, 1));
+
+/* All of it as a floor. */
+function southFloorAt(x,z){
+  const S = SOUTH;
+  if(z < S.inner || z > S.south || x < STREET.wall || x > S.end) return null;
+  if(z < S.head && x >= S.W-1 && x <= S.land[1]) return S.sill;               // the way
+  if(z < S.out && x > S.land[0] && x < S.ramp)
+    return lerp(S.sill, S.plaza, clamp((x-S.land[1])/(S.ramp-S.land[1]), 0, 1));
+  if(z < S.head+S.houseD && S.houses.some(h => x>h[0] && x<h[1])) return S.sill;
+  if(z < S.shops && x < S.W-1) return southStepsAt(x);
+  if(z < S.foot && x > S.W-1 && x < S.E+1){                                   // the great stair
+    let c = S.foot, i = 0;
+    while(i < S.treads.length && z < c) c -= S.treads[i++];
+    return S.plaza + SOUTH_STAIR.rise*i;
+  }
+  if(x < S.west) return z < S.lane ? southSlopeAt(x) : null;
+  return z < S.foot || x < S.east ? S.plaza : null;
+}
 
 /* ------------------------------------------------------------------ *
  *  push a frame whose local +X runs a→b and local +Z is 90° clockwise
@@ -158,13 +227,6 @@ function frameAlong(B,a,b){
   return len;
 }
 const popFrame = B => { B.pop(); B.pop(); };
-
-/* precinct-local cubits → world [x,z] */
-function precinctToWorld(xc,zc){
-  const X=cu(xc), Z=cu(zc);
-  return [ SQ_NW[0] + U_EAST[0]*X + V_SOUTH[0]*Z,
-           SQ_NW[1] + U_EAST[1]*X + V_SOUTH[1]*Z ];
-}
 
 /* ------------------------------------------------------------------ *
  *  a straight wall pierced by openings. Openings are given as
@@ -204,14 +266,13 @@ function wallOpen(B,mat,layer,o){
 }
 
 /* ------------------------------------------------------------------ *
- *  The two roadways carried on arches that you can walk out along. Where the
+ *  The roadway carried on arches that you can walk out along. Where the
  *  ground is, is groundHeightAt(), which knew about the terrain and the built
- *  platform but not about a deck fifteen meters over the valley—so going east
- *  out of the Shushan Gate dropped you off the causeway and left you strolling
- *  along the bed of the Kidron.
+ *  platform but not about a deck fifteen meters over the valley—so going out
+ *  along it dropped you through onto the valley floor.
  *
  *  The deck only wins where it is actually ABOVE the ground, which is what
- *  ends both of them at the point where the hill has risen to meet them.
+ *  ends it at the point where the hill has risen to meet it.
  * ------------------------------------------------------------------ */
 /* The Antonia's floors: the great stair up to the colonnade roofs, the landing
    at its head, the walk round the rim of the rock, and the courtyard inside the
@@ -245,27 +306,43 @@ function antoniaFloorAt(x,z){
 }
 
 /* ------------------------------------------------------------------ *
- *  THE CAUSEWAY'S LENGTH, worked out once. It runs east on the precinct's axis
- *  until the Mount of Olives has risen to the roadway, and both the arcade and
- *  the deck that carries a floor take their extent from here—given a number
- *  of its own the deck ended 20 m short of the last pier, so the last bays were
- *  scenery with nothing on top of them.
+ *  THE STAIR AT THE EASTERN GATE. That there was one, on arches, along the
+ *  outside of the wall is Ritmeyer's idea, from the arch seen in front of the
+ *  Golden Gate; the design is our own. It climbs from the SOUTH, because the
+ *  arch was under the left-hand portal, the southern one as one faces the gate,
+ *  and a stair from that side passes over it. Three flights of low, deep steps,
+ *  since the heifer went this way.
+ *
+ *  In the frame of the gate, `x` out from the wall and `u` along it to the
+ *  south. `line` is the walk from the head down, two points to a landing.
+ *  `foot` is the level of the ground at the wall there.
  * ------------------------------------------------------------------ */
-const CAUSEWAY = (()=>{
-  const deck = ESP - 0.9, roadU = deck - 0.8, w = 9.0;
-  const p = precinctToWorld(500, AXIS_Z);
-  const dx = Math.cos(PRECINCT_ROT), dz = Math.sin(PRECINCT_ROT);
-  let t = 0;
-  while(t < 640 && groundLevel(p[0]+t*dx, p[1]+t*dz) <= roadU - 1.0) t += 2;
-  return { deck, roadU, w, p, dx, dz, run:t };
+const EAST_STAIR = (()=>{
+  const S = { p:precinctToWorld(500, SHUSHAN_Z), x0:2.0, x1:10.0, rail:0.6, foot:-19.0,
+              n:3, half:10.2, rest:4.0, tread:0.5, bay:9, ring:0.9, apron:10 };
+  const drop = (ESP-S.foot)/S.n;
+  S.risers = Math.round(drop/0.18);
+  const run = S.risers*S.tread;
+  S.line = [[-S.half, ESP]];
+  let u = S.half, y = ESP;
+  for(let i=0;i<S.n;i++){
+    S.line.push([u, y]); u += run; y -= drop; S.line.push([u, y]);
+    if(i < S.n-1) u += S.rest;
+  }
+  S.end = u;                                     // where the lowest riser stands
+  return S;
 })();
+const eastStairAt = u => { const L = EAST_STAIR.line;
+  for(let i=1;i<L.length;i++) if(u <= L[i][0])
+    return lerp(L[i-1][1], L[i][1], clamp((u-L[i-1][0])/(L[i][0]-L[i-1][0]), 0, 1));
+  return EAST_STAIR.foot; };
+function eastStairFloorAt(x,z){
+  const S = EAST_STAIR, a = x-S.p[0], b = z-S.p[1];
+  const X = a*U_EAST[0]+b*U_EAST[1], u = a*V_SOUTH[0]+b*V_SOUTH[1];
+  return X > WALLS.thick/2 && X < S.x1-S.rail && u > -S.half && u < S.end+S.apron ? eastStairAt(u) : null;
+}
 
 function causewayDeckAt(x,z){
-  /* east to Olivet, on the precinct's axis */
-  const C = CAUSEWAY, p = C.p;
-  const t  = (x-p[0])*C.dx + (z-p[1])*C.dz;
-  if(t > -WALLS.thick && t < C.run + 6 &&
-     Math.abs(-(x-p[0])*C.dz + (z-p[1])*C.dx) < 4.3) return C.deck;
   /* west from Wilson's Arch to the Upper City */
   const wz = PLAT.SW[1] - GATES.wilson.at;
   if(x < WALLS.thick && x > -300 && Math.abs(z-wz) < 6.2) return ESP - 0.45;
@@ -397,57 +474,247 @@ function buildTerrain(B){
   });
 }
 
-/* The Herodian street along the western wall, its drain, and the shops let
-   into the vaults beneath Robinson's Arch.
+/* ------------------------------------------------------------------ *
+ *  ROBINSON'S ARCH AND THE STAIR OVER IT, set out once, because the masonry,
+ *  the floor a visitor stands on and the street underneath all need it.
+ *
+ *  What was measured (Warren and Conder, The Survey of Western Palestine:
+ *  Jerusalem, 1884, pp. 175-176): the arch springs at 2,387.5 feet, the
+ *  esplanade being 2,420, over an offset course of 1 foot 3 inches; its stones
+ *  are about 4 feet deep; it is 41 feet 6 inches clear at the pavement, to a pier
+ *  51'6" long and 12'2" thick whose street side is five small piers of 5 feet
+ *  with four openings of 6'6" between them, 7'3" high. Mazar found that the pier
+ *  was the east wall of a large building, and to the south of the building the
+ *  footings of six more piers in 35 m, each lower than the last.
+ *
+ *  So the stair climbs north from the street over seven vaults to a landing on
+ *  the pier and its building, turns, and goes the rest of the way over the
+ *  great arch. How deep the building ran and how wide the southern flight was
+ *  are assumed.
+ * ------------------------------------------------------------------ */
+const ROBINSON = (()=>{
+  const g = GATES.robinson, z = PLAT.SW[1] - g.at;
+  const R = { z, span:g.span, depth:15.24, thick:1.2,
+    face:-2.15,                                // the wall's face, leaning
+    spring:-9.9,
+    pierL:15.7, pierT:3.7, bodyW:8.6,          // north-south, and east-west
+    shopW:1.98, shopH:2.2, shopD:2.6,
+    head:-1.95,                                // where the last riser stands
+    rail:0.6, bays:7, bayW:5.0, foot:7.0 };
+  R.pierE = R.face - 12.65;
+  R.x     = R.pierE - R.bodyW/2;               // the landing and the flight south
+  R.archX = R.face - R.span/2;
+  /* THE LANDING RIDES ON THE ARCH'S BACK, and its height is derived from the
+     extrados rather than chosen. The flight east has to clear the arch at every
+     station, and the one that binds is not the crown but west of it, where the
+     ring is still climbing steeply and the stair has barely left the landing.
+     So walk the flight and take the highest start any of them demands. */
+  const extrados = x => R.spring + Math.sqrt(Math.max(0,
+                          sq2(R.span/2+R.thick) - sq2(x-R.archX)));
+  R.landing = R.spring;
+  for(let k=0;k<40;k++){                       // t = 1 is the gate, and fixed
+    const t = k/40, x = lerp(R.pierE, R.head, t);
+    R.landing = Math.max(R.landing, (extrados(x) + 0.45 - t*ESP)/(1-t));
+  }
+  R.run  = R.bays*R.bayW + R.foot;             // the vaults, then solid ground
+  R.zTop = z + R.pierL/2;                      // where the flight south leaves it
+  R.zFoot = R.zTop + R.run;
+  R.street = streetLevelAt(R.zFoot);           // and the pavement it comes down to
+  return R;
+})();
 
-   It runs from beyond the foot of Robinson's stepped street, at the south end,
-   northward past Barclay's and Warren's gates. Two things it has to do that it
-   did not: reach the GROUND, and be the level the gates open off.
-
-   The pavement is a meter-thick slab, and the rock beneath it falls away
-   northward and southward; laid on nothing it hung three meters clear of the
-   hillside for most of its length. It is carried on fill now, in segments, each
-   reaching down to the ground actually under it.
-
-   And its level rises gently as it goes north, so there is one function that
-   says where it is. Barclay's and Warren's gates were set out from the natural
-   ground instead, which put their sills below the pavement and left the street
-   cutting up through both of them. */
-const STREET_Z0 = 540;                    // south of the foot of Robinson's stair
-const STREET_Z1 = 7;
-const STREET_SEG = 18;
-function streetLevelAt(z){
-  const i = clamp(Math.floor((STREET_Z0-z)/STREET_SEG), 0,
-                  Math.floor((STREET_Z0-STREET_Z1)/STREET_SEG));
-  return STREET_Y + i*0.16;
+/* The stair as a floor: the flight over the arch, the landing, and the flight
+   south, each a plane through the nosings. */
+function robinsonFloorAt(x,z){
+  const R = ROBINSON;
+  if(x < R.head && x > R.pierE && Math.abs(z-R.z) < R.depth/2 - 0.7)
+    return lerp(R.landing, ESP, (x-R.pierE)/(R.head-R.pierE));
+  if(Math.abs(x-R.x) > R.bodyW/2 - 0.7) return null;
+  if(Math.abs(z-R.z) <= R.pierL/2) return R.landing;
+  if(z > R.zTop && z < R.zFoot)
+    return lerp(R.landing, R.street, (z-R.zTop)/R.run);
+  return null;
 }
+
+/* ------------------------------------------------------------------ *
+ *  A flight of steps lying on something that slopes with it—a vault, a ramp
+ *  of fill, the roofs of a row of shops—with its two parapets.
+ *
+ *  `from` is the foot and `to` the head, both on the line of the flight's
+ *  middle; `y0` is the ground at the foot and `y1` the floor at the head. The
+ *  last riser is the edge of that floor, so there is one tread fewer than there
+ *  are risers. Every tread is its own block, exactly as deep as its going: laid
+ *  to overlap, the ends of neighboring blocks shared a plane and shimmered.
+ *
+ *  The masonry underneath is built up to within a hand of the line through the
+ *  foot of every riser.
+ * ------------------------------------------------------------------ */
+function flight(B,layer,o){
+  const [ax,az]=o.from, [bx,bz]=o.to, run=Math.hypot(bx-ax,bz-az);
+  const ux=(bx-ax)/run, uz=(bz-az)/run, alongX=Math.abs(ux) > Math.abs(uz);
+  const n = o.n || Math.max(2, Math.round(Math.abs(o.y1-o.y0)/0.2));
+  const rise=(o.y1-o.y0)/n, tread=run/n, deep=o.deep || rise+0.4;
+  const rail = o.rail===undefined ? 0.6 : o.rail;
+  for(let i=0;i<n-1;i++){
+    const c=(i+0.5)*tread, wide=o.w+(rail?0.3:0);
+    B.box('paving',layer,{x:ax+ux*c, z:az+uz*c, y:o.y0+rise*(i+1)-deep,
+      sx:alongX?tread:wide, sz:alongX?wide:tread, sy:deep, uv:0.4,
+      ao:1, skip:'B'});
+  }
+  if(!rail) return;
+  /* the parapets, leaning with the flight. `ends` is how far each runs on past
+     the foot and the head, to meet whatever stands there. */
+  const px=-uz, pz=ux, e=o.ends||[0,0], h=o.railH||1.0;
+  const at = s => o.y0 + (o.y1-o.y0)*s/run;
+  for(const sd of (o.sides||[-1,1])){
+    const off = sd*(o.w/2+rail/2), P = s=>[ax+ux*s+px*off, az+uz*s+pz*off];
+    B.wall('ashlarFine',layer,{from:P(-e[0]), to:P(run+e[1]),
+      y0:at(-e[0])-(o.foot||0.3), y0b:at(run+e[1])-(o.foot||0.3),
+      y1:at(-e[0])+rise+h, y1b:at(run+e[1])+rise+h, thick:rail, uv:o.uv||0.4, ao:1});
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ *  WHAT STANDS BETWEEN THE STREET AND THE WALL, as one strip of floor cut into
+ *  runs, each a plane from its southern end to its northern: a flight up at the
+ *  corner, the upper street over the shops, the landing at Barclay's Gate, and
+ *  a flight down to the street again; then, by itself, a landing at Warren's
+ *  Gate with a flight each side. `x` is the strip's outer edge.
+ *
+ *  The upper street, its first flight and the thirteen feet are from the dig.
+ *  Warren saw a vault under Barclay's sill and the Ritmeyers restore a stair in
+ *  it; here that stair runs down along the wall, in the open. Nothing is known
+ *  of the one at Warren's Gate but that there must have been one: the pavement
+ *  eight meters out is three meters below the threshold.
+ * ------------------------------------------------------------------ */
+const STRIP = (()=>{
+  const S = STREET, corner = PLAT.SW[1], runs = [];
+  const run = (kind, z0, y0, z1, y1, x) => runs.push({kind, z0, y0, z1, y1, x});
+  const st = z => streetLevelAt(z);
+  const b = GATES.barclay, zb = corner - b.at, w = GATES.warren, zw = corner - w.at;
+  const steps = rise => Math.abs(rise)/0.2*0.36;           // a riser of 0.2 to 0.36 going
+  const zf = corner + 2.2, zu = zf - 7.2, n = zb + 4.2, m = zb - 4.2;
+  run('steps', zf, st(zf), zu, st(zu)+S.upper, S.east);
+  run('upper', zu, st(zu)+S.upper, n, b.sill, S.east);
+  run('landing', n, b.sill, m, b.sill, S.east);
+  const zd = m - steps(b.sill - st(m-6.5));
+  run('steps', m, b.sill, zd, st(zd), S.east);
+  const xw = S.east - 1.2, p = zw + 5, q = zw - 5;
+  const ps = p + steps(w.sill - st(p+6)), qn = q - steps(w.sill - st(q-5));
+  run('steps', ps, st(ps), p, w.sill, xw);
+  run('landing', p, w.sill, q, w.sill, xw);
+  run('steps', q, w.sill, qn, st(qn), xw);
+  return runs;
+})();
+
+/* The street and everything on it, as a floor. */
+function westStreetFloorAt(x,z){
+  if(x > STREET.wall || z < STREET_Z1 || z > STREET_Z0) return null;
+  for(const r of STRIP)
+    if(x > r.x && z <= r.z0 && z >= r.z1) return lerp(r.y0, r.y1, (r.z0-z)/(r.z0-r.z1));
+  return x > STREET.west && (z < SOUTH.lane || x < STREET.east) ? streetLevelAt(z) : null;
+}
+
+/* A paved way on fill, leaning with the ground: `from` to `to` is the line of
+   its middle and `w` its width. What carries it is cut into lengths, each of
+   which reaches the ground under itself. */
+function pavedWay(B, layer, {from, to, y0, y1, w}){
+  const dx = to[0]-from[0], dz = to[1]-from[1], len = Math.hypot(dx,dz);
+  const n = Math.max(1, Math.ceil(len/16)), nx = -dz/len*w/2, nz = dx/len*w/2;
+  const P = t => [from[0]+dx*t, from[1]+dz*t], y = t => lerp(y0,y1,t);
+  for(let i=0;i<n;i++){
+    const s = i/n, t = (i+1)/n, a = P(s), b = P(t), run = {from:a, to:b, uStart:len*s};
+    B.wall('paving',layer,{...run, y0:y(s)-0.5, y0b:y(t)-0.5, y1:y(s), y1b:y(t),
+                           thick:w, uv:0.11, ao:0.95});
+    let g = Math.min(y(s), y(t));
+    for(const [x,z] of [a,b]) for(const q of [-1,0,1]) g = Math.min(g, groundLevel(x+q*nx, z+q*nz));
+    B.wall('ashlar',layer,{...run, y0:g-1.6, y1:y(s)-0.5, y1b:y(t)-0.5,
+                           thick:w-0.1, uv:1/7.2, ao:0.9, top:false});
+  }
+}
+
+/* A ROW OF SHOPS with a street over their roofs: a front wall with a door for
+   each, and walls between them going back to the great wall. `a` to `b` is the
+   line of the front, the great wall on the right hand; `floor` is the pavement
+   before a shop and `roof` the street over it, by the distance along. Each shop
+   stands level, so the row goes up by hands; and where there is no headroom left
+   the front is blind. */
+function shopRow(B, layer, a, b, {deep, floor, roof}){
+  const k = STREET.shop, len = frameAlong(B,a,b), front = deep - k.deep;
+  const n = Math.round((len-k.wall)/(k.wide+k.wall)), p = len/n;
+  for(let i=0;i<n;i++){
+    const s = i*p, y = floor(s+p/2), head = Math.min(roof(s), roof(s+p)) - 0.25;
+    const open = head-y > k.h+0.4;
+    wallOpen(B,'ashlarFine',layer,{from:[s,front/2], to:[s+p,front/2],
+      y0:Math.min(y, floor(s), floor(s+p))-0.7, y1:head, thick:front, uv:0.3, ao:1,
+      openings: open ? [{at:p/2, w:k.door, h:k.h,
+        sill:y+0.12-(Math.min(y, floor(s), floor(s+p))-0.7)}] : []});
+    if(!open) continue;
+    B.box('ashlarFine',layer,{x:s+p/2, z:-0.06, y:y+0.12+k.h, sx:k.door+0.9, sy:0.42, sz:0.3,
+                              uv:0.6, ao:1});                                    // the lintel
+    B.box('ashlarFine',layer,{x:s+p, z:deep-k.deep/2, y:y-0.7, sx:k.wall, sy:head-y+0.6,
+                              sz:k.deep+0.1, uv:0.3, ao:0.7});
+  }
+  popFrame(B);
+}
+
 function buildStreet(B){
-  B.part('street',{name:INFO.street.n, key:'street', at:[-14,STREET_Y+4,430]},()=>{
-    const n = Math.floor((STREET_Z0-STREET_Z1)/STREET_SEG);
-    for(let i=0;i<n;i++){
-      const z0 = STREET_Z0 - i*STREET_SEG, z1 = z0 - STREET_SEG;
-      const a=[PLAT.SW[0]-2.4, z0], b=[PLAT.SW[0]-2.4, z1];
-      const yy = STREET_Y + i*0.16;
-      B.wall('paving','city',{from:a,to:b,y0:yy-1.0,y1:yy,thick:10.5,uv:0.11,
-                              caps:false,ao:0.9});
-      /* the fill under it, down to whatever the rock is doing here */
-      const gLo = Math.min(groundLevel(-8,z0), groundLevel(-8,z1),
-                           groundLevel(-13,(z0+z1)/2)) - 2.0;
-      if(yy-1.0 - gLo > 0.1)
-        /* centered on the STREET, not on its western curb: offset by half its
-           width the fill stood beside the pavement as a row of piers holding
-           nothing up */
-        B.box('ashlar','city',{x:PLAT.SW[0]-2.4, z:(z0+z1)/2, y:gLo,
-                               sx:10.5, sy:(yy-1.0)-gLo, sz:STREET_SEG+0.2,
-                               uv:1/9.6, ao:0.86, grad:0.26, skip:'T'});
-    }
-    /* the row of shops under the arch's approach */
-    for(let i=0;i<7;i++){
-      const z = PLAT.SW[1]-16-i*6.2;
-      B.box('ashlarFine','city',{x:-8.6,z,y:streetLevelAt(z)-0.6,sx:5.6,sy:5.4,
-                                 sz:5.4,uv:0.3,ao:0.8});
-      B.box('cedar','city',{x:-11.5,z,y:streetLevelAt(z)-0.6,sx:0.5,sy:3.6,
-                            sz:3.0,uv:0.7,ao:0.6});
+  B.part('street',{name:INFO.street.n, key:'street', at:[-10, streetLevelAt(430)+4, 430]},()=>{
+    const S = STREET, corner = PLAT.SW[1], R = ROBINSON;
+    const pave = (z0, z1, xa, xb) => pavedWay(B,'city',{from:[(xa+xb)/2,z0],
+      to:[(xa+xb)/2,z1], y0:streetLevelAt(z0), y1:streetLevelAt(z1), w:xb-xa});
+    /* it is broken where its slope changes, or a slab would bridge the bend */
+    const cuts = [...S.levels.slice(1,-1).map(l=>corner-l[0]), corner+2.2];
+    const paved = (z0, z1, xa, xb)=>{
+      const c = [z0, ...cuts.filter(q=>q<z0-1 && q>z1+1).sort((p,q)=>q-p), z1];
+      for(let i=1;i<c.length;i++) pave(c[i-1], c[i], xa, xb);
+    };
+    const foot = STRIP[0].z0, turn = SOUTH.lane;     // of the flight up at the corner,
+                                                     // and of the way round it to the plaza
+    paved(STREET_Z0, corner+2.2, S.west, S.east);
+    paved(turn, foot, S.east, S.wall);
+    paved(corner+2.2, STREET_Z1, S.west, S.wall+0.05);
+    paved(R.zFoot+9, R.zFoot, R.x-R.bodyW/2, S.west);         // before Robinson's stair
+
+    /* the curbs, a hand's breadth proud, wherever a side of it is open */
+    const curb = (x, z0, z1)=>{
+      const c = [z0, ...cuts.filter(q=>q<z0-1 && q>z1+1).sort((p,q)=>q-p), z1];
+      for(let i=1;i<c.length;i++){
+        const a = streetLevelAt(c[i-1]), b = streetLevelAt(c[i]);
+        B.wall('ashlarFine','city',{from:[x,c[i-1]], to:[x,c[i]], y0:a-0.3, y0b:b-0.3,
+          y1:a+0.2, y1b:b+0.2, thick:0.45, uv:0.4, uStart:z0-c[i-1], ao:1});
+      }
+    };
+    curb(S.west+0.2, STREET_Z0, R.zFoot+9);
+    curb(S.west+0.2, R.zFoot, STREET_Z1);
+    curb(S.east-0.2, STREET_Z0, turn);
+    curb(S.east-0.2, foot, STRIP[3].z1);
+
+    /* ---- the strip under the wall ----
+       One masonry from the pavement to the top of the parapet, which stands a
+       little proud of what is under it. */
+    for(const r of STRIP){
+      const w = S.wall - r.x, x = (S.wall + r.x)/2, rail = 0.35, proud = 0.08, foot = 0.45, uv = 0.3;
+      const base = Math.min(streetLevelAt(r.z0), streetLevelAt(r.z1)) - 1.0;
+      const mid = {from:[x,r.z0], to:[x,r.z1]};
+      if(r.kind === 'steps'){
+        /* solid to the pavement, with one parapet, on the street side */
+        B.wall('ashlarFine','city',{...mid, y0:base, y1:r.y0-0.1, y1b:r.y1-0.1, thick:w, uv, ao:1});
+        const up = r.y1 > r.y0, cx = x + (rail-proud)/2;
+        flight(B,'city',{from:[cx, up?r.z0:r.z1], to:[cx, up?r.z1:r.z0],
+          y0:Math.min(r.y0,r.y1), y1:Math.max(r.y0,r.y1), w:w-rail+proud, rail,
+          sides:[up?-1:1], uv, foot});
+        continue;
+      }
+      const landing = r.kind === 'landing', edge = r.x + rail/2 - proud;
+      if(landing)
+        B.wall('ashlarFine','city',{...mid, y0:base, y1:r.y0-0.25, thick:w, uv, ao:1});
+      B.wall('paving','city',{...mid, y0:r.y0-0.6, y0b:r.y1-0.6, y1:r.y0, y1b:r.y1,
+                              thick:w-0.2, uv:0.3, ao:1});
+      B.wall('ashlarFine','city',{from:[edge,r.z0], to:[edge,r.z1], y0:r.y0-foot,
+        y0b:r.y1-foot, y1:r.y0+1.2, y1b:r.y1+1.2, thick:rail, uv, ao:1});
+      if(!landing) shopRow(B,'city',[r.x,r.z0],[r.x,r.z1],{ deep:w, floor:s=>streetLevelAt(r.z0-s),
+        roof:s=>lerp(r.y0, r.y1, s/(r.z0-r.z1)) });
     }
   });
 }
@@ -486,8 +753,7 @@ function buildCity(B){
     if(x > 330 && z > -60) continue;
     /* and keep the whole southern approach clear: the plaza, the great
        staircase and the ritual baths occupy it */
-    if(z > PLAT.SW[1]-4 && z < PLAT.SW[1]+78 &&
-       Math.abs(x-SOUTH_STAIR.cx) < SOUTH_STAIR.wTot/2 + 30) continue;
+    if(z > PLAT.SW[1]-4 && z < SOUTH.south+20 && x > SOUTH.west-20 && x < SOUTH.east+20) continue;
     /* likewise the Herodian street and its frontage below the west wall */
     if(x > -40 && x < 6 && z > 60) continue;
     const w = 5 + rand()*9, d = 5 + rand()*9;
@@ -511,15 +777,19 @@ function buildCity(B){
        the gate at its eastern end opens straight onto the esplanade. */
     const span = GATES.wilson.span, deck = ESP - 0.45;
     /* ONE WIDTH FOR THE WHOLE ARCADE—ring, spandrel, piers, embankment and
-       the roadway slab on top. The slab was 13 m over a 14 m arcade, so the
-       ring's crown, which rises through the slab's underside and is meant to be
-       buried in it, stood half a meter clear of it down either side. */
-    const W = 14, roadU = deck - 0.9;         // width, and the deck's underside
-    const spring = deck - (span/2 + 1.9);
-    let x = -(span/2 + 1.2), bays = 0, west = -1;
+       the roadway slab on top. A slab narrower than its arcade left the ring's
+       crown, which rises through the slab's underside and is meant to be
+       buried in it, standing clear of it down either side. */
+    const W = 14.8, roadU = deck - 0.9;         // width, and the deck's underside
+    /* 2,391.6 feet, twelve and a half meters above the presumed street; and
+       the first arch springs from the wall's own face, as the last one does
+       from the hill's. The pier across the street is five meters thick. */
+    const spring = -8.66, pier = 5.0;
+    let x = STREET.wall - span/2, bays = 0, west = -1;
     while(bays < 15){
-      const pg = groundLevel(x - span/2 - 2.6, wz);
-      if(pg > spring - 1.6) break;              // the hill has risen to the deck
+      const px = x - span/2 - pier/2;
+      const pg = Math.min(groundLevel(px-pier/2, wz), groundLevel(px+pier/2, wz)) - 1.2;
+      if(pg > spring - 2.8) break;              // the hill has risen to the deck
       B.arch('ashlar','city',{x, z:wz, y:spring, span, thick:1.6, depth:W,
                               axis:'x', seg:12, uv:0.22});
       archSpandrel(B,'ashlar','city',{x, z:wz, y:spring, span, thick:1.6,
@@ -527,15 +797,15 @@ function buildCity(B){
                                       deckY:roadU, uv:0.22, ao:0.95});
       /* THE PIER GOES UP TO THE ROADWAY, not to a meter above the springing.
          The spandrel either side reaches only R+th from its own arch's center,
-         which is 8.1 m out of the 9.1 m to the pier's center, so a pier stopped
+         which is 8.0 m out of the 8.9 m to the pier's center, so a pier stopped
          at the springing left two meters of open sky over it running the whole
          height of the haunch—the rectangular hole you could see the hillside
          through above every pier of this arcade. The eastern causeway's piers
          already run the full height, which is why it had no such hole. */
-      B.box('ashlar','city',{x:x - span/2 - 2.6, z:wz, y:pg, sx:5.2,
+      B.box('ashlar','city',{x:px, z:wz, y:pg, sx:pier,
                              sy:roadU-pg, sz:W, uv:0.22, ao:0.85, grad:0.2});
-      west = x - span/2 - 5.2;
-      x -= (span + 5.2);
+      west = px - pier/2;
+      x -= (span + pier);
       bays++;
     }
     /* Beyond the last arch the ground is close enough to the deck that the
@@ -556,7 +826,7 @@ function buildCity(B){
        looking as though the causeway had been driven through the platform. */
     const wallFace = PLAT.SW[0] - WALLS.thick/2;
     const from = Math.min(ax, west) - 4, len = wallFace - from;
-    B.box('paving','city',{x:from+len/2, z:wz, y:roadU, sx:len, sy:deck-roadU,
+    B.box('paving','city',{as:'deck', x:from+len/2, z:wz, y:roadU, sx:len, sy:deck-roadU,
                            sz:W, uv:0.14, ao:1});
     for(const sd of [-1,1])
       B.box('ashlarFine','city',{x:from+len/2, z:wz+sd*(W/2-0.4), y:deck, sx:len,
@@ -579,8 +849,39 @@ const HEAD_OPENINGS = {
   N: [],
   E: [ { at:GATES.shushan.at,  w:GATES.shushan.w + 9.0 } ],
   S: [],
-  W: [ { at:GATES.robinson.at, w:5.6 + 3.4 },
+  W: [ { at:GATES.robinson.at, w:GATES.robinson.w + 3.4 },
        { at:GATES.wilson.at,   w:GATES.wilson.w + 9.0 } ],
+};
+
+/* One bay of a Huldah gate: its width, the clear width of its arch, how thick the
+   ring is, where it springs, the underside of its crown and the top of it. */
+function huldahBay(g){
+  const w = g.w/g.bays, clear = w*0.82, ring = (w-clear)/2;
+  const spring = HULDAH_SILL + g.h*0.55, crown = spring + clear/2;
+  return { w, clear, ring, spring, crown, top:crown+ring };
+}
+/* And the passage behind the gate: the plane its arches stand in, flush with the
+   wall; the wall's inner face; the far side of the vestibule, which is two bays
+   deep; where the stairs begin; and as far up the aisles as is built. */
+function huldahPassage(g){
+  const { w } = huldahBay(g), front = PLAT.SW[1]+2.15, inner = PLAT.SW[1]-WALLS.thick/2+0.05;
+  const hall = inner-2*w;
+  return { front, inner, hall, foot:hall-1.6, rise:0.22, tread:0.435, end:hall-9 };
+}
+
+/* The masonry of the retaining wall goes fifteen meters below the ground at its
+   foot and leans in by a third of a meter from there to the esplanade. */
+const wallFoot = (x,z) => Math.min(groundLevel(x+(x-150)*0.02, z+(z-240)*0.02), groundLevel(x,z)) - 15;
+const wallLean = (y, foot) => 0.35*(y-foot)/(ESP-foot);
+
+/* The gates that open through the retaining wall itself, below the esplanade:
+   stations along the wall as each run is built, from `a0` to `b0`, and the sill
+   and head of the opening. The western gates have a second one over the first,
+   which the lintel fills. */
+const WALL_OPENINGS = {
+  W: [GATES.barclay, GATES.warren].flatMap(g => [{ at:g.at, w:g.w, y0:g.sill, y1:g.sill+g.h },
+    { at:g.at, w:g.lintel[0], y0:g.sill+g.h, y1:g.sill+g.h+g.lintel[1] }]),
+  S: [GATES.double, GATES.triple].map(g => ({ at:WALL_LEN.S-g.at, w:g.w, y0:HULDAH_SILL, y1:huldahBay(g).top })),
 };
 
 /* =====================================================================
@@ -611,13 +912,9 @@ function buildRetainingWalls(B){
       const t0=i/n, t1=(i+1)/n;
       const p0=[lerp(a[0],b[0],t0), lerp(a[1],b[1],t0)];
       const p1=[lerp(a[0],b[0],t1), lerp(a[1],b[1],t1)];
-      /* sample the ground a little outside the face */
-      const mx=(p0[0]+p1[0])/2, mz=(p0[1]+p1[1])/2;
-      const ox=mx + (mx-150)*0.02, oz=mz + (mz-240)*0.02;
-      const g = Math.min(groundLevel(ox,oz), groundLevel(mx,mz));
       /* Herodian walls run far below the contemporary surface—
          Warren found 19 more courses beneath the street */
-      const base = g - 15;
+      const base = wallFoot((p0[0]+p1[0])/2, (p0[1]+p1[1])/2);
       /* THE COURSES DIMINISH AS THE WALL RISES. Herod's masons put the great
          stones at the bottom and worked smaller upward: at the Western Wall
          the courses at the level of the ancient street run to a couple of
@@ -642,13 +939,15 @@ function buildRetainingWalls(B){
         /* the batter is one lean over the whole height, shared out between the
            bands—given to each in full, the face comes out as a flight of
            steps; and the same for the gradient that shades the foot */
-        const inset = y => 0.35 * (y - base)/H;
+        const inset = y => wallLean(y, base);
         const shade = y => lerp(0.78, 1, (y - base)/H);
-        B.wall('ashlar','base',{
-          from:p0, to:p1, y0:yLo, y1:yHi, thick:WALLS.thick,
-          uv:BANDS[bi][1], uStart:len*t0, caps:false,
-          batter0:inset(yLo), batter:inset(yHi),
-          ao:shade(yHi), grad:1 - shade(yLo)/shade(yHi),
+        /* one length of this band, from s0 to s1 along the run */
+        const put = (s0, s1, lo, hi) => B.wall('ashlar','base',{as:'retain',
+          from:[a[0]+ux*s0, a[1]+uz*s0], to:[a[0]+ux*s1, a[1]+uz*s1],
+          y0:lo, y1:hi, thick:WALLS.thick,
+          uv:BANDS[bi][1], uStart:s0, caps:false,
+          batter0:inset(lo), batter:inset(hi),
+          ao:shade(hi), grad:1 - shade(lo)/shade(hi),
           /* THE TOPMOST BAND KEEPS ITS TOP FACE. The retaining wall is 4.6 m
              thick and battered, so its head stands 0.85 m proud of the 2.2 m
              head wall above it—an offset course, which Herodian walls have.
@@ -656,8 +955,22 @@ function buildRetainingWalls(B){
              and between the pilasters (which are only 2.1 m wide every 4.4 m)
              you looked straight down into the hollow of the wall. From below it
              read as a slot running the whole way round the complex. */
-          top: bi===0,
+          top: hi===ESP,
         });
+        /* and round any gate that opens through it: the band is cut at the foot
+           and the head of every opening, and each length of it runs between
+           whatever is open at that height */
+        const from = len*t0, to = len*t1;
+        const holes = (WALL_OPENINGS[name]||[]).map(g=>({...g, a:clamp(g.at+ext-g.w/2, from, to),
+          b:clamp(g.at+ext+g.w/2, from, to)})).filter(g=>g.b-g.a > 1e-6);
+        const cut = [yLo, ...holes.flatMap(g=>[g.y0,g.y1]).filter(y=>y>yLo && y<yHi)
+          .sort((p,q)=>p-q), yHi];
+        for(let k=1;k<cut.length;k++){
+          const lo = cut[k-1], hi = cut[k]; let at = from;
+          if(hi-lo < 1e-6) continue;
+          for(const g of holes) if(g.y0 <= lo && g.y1 >= hi){ if(g.a > at) put(at, g.a, lo, hi); at = g.b; }
+          if(to > at) put(at, to, lo, hi);
+        }
       }
     }
 
@@ -752,7 +1065,7 @@ function buildRetainingWalls(B){
     B.pushRotY(Math.atan2(-dz/l, dx/l));
     B.box('ashlar','base',{x:0, z:0, y:g, sx:sq, sy:top-g, sz:sq,
                            uv:1/9.6, ao:1, grad:0.34, skip:'TB'});
-    B.box('ashlarFine','roofs',{x:0, z:0, y:top, sx:sq+0.9, sy:0.9, sz:sq+0.9,
+    B.box('ashlarFine','roofs',{as:'capping', x:0, z:0, y:top, sx:sq+0.9, sy:0.9, sz:sq+0.9,
                                 uv:0.3, ao:1, aoBot:0.6});
     B.pop(); B.pop();
   }
@@ -831,7 +1144,7 @@ function buildPortico(B,a,b,o){
        moved. */
     B.box('ashlarFine','base',{x:g.at, z:0.2, y:ESP+g.h-0.08,
       sx:g.w+3.4, sy:1.58, sz:3.0, uv:0.26, ao:1});
-    B.box('ashlarFine','roofs',{x:g.at, z:0.2, y:ESP+g.h+1.5,
+    B.box('ashlarFine','roofs',{as:'capping', x:g.at, z:0.2, y:ESP+g.h+1.5,
       sx:g.w+5.0, sy:0.9, sz:3.8, uv:0.3, ao:1, aoBot:0.6});
     /* A lit reveal rather than a black box: side walls, a coffered soffit and
        a threshold, with the darkness pushed back behind them. */
@@ -880,14 +1193,16 @@ function buildPortico(B,a,b,o){
   }
   /* architraves over each row */
   for(const rz of rows){
-    B.box('ashlarFine','base',{x:(from+to)/2, z:rz, y:ESP+H, sx:run, sy:1.5,
+    B.box('ashlarFine','base',{as:'architrave', x:(from+to)/2, z:rz, y:ESP+H, sx:run, sy:1.5,
                                sz:PORTICO.colD*1.85, uv:0.22, ao:1, aoBot:0.6});
-    B.box('ashlarFine','base',{x:(from+to)/2, z:rz, y:ESP+H+1.5, sx:run, sy:0.85,
+    B.box('ashlarFine','base',{as:'cornice', x:(from+to)/2, z:rz, y:ESP+H+1.5, sx:run, sy:0.85,
                                sz:PORTICO.colD*2.1, uv:0.3, ao:1, aoBot:0.7});
   }
-  /* cedar-coffered ceiling over the two aisles */
-  B.box('cedar','roofs',{x:(from+to)/2, z:D*0.62, y:ESP+eave-1.0, sx:run, sy:0.35,
-                         sz:D*0.95, uv:0.5, ao:0.9, aoBot:0.66});
+  /* cedar-coffered ceiling over the two aisles, from the wall's face: a gap
+     along the wall shows the inside of the roof to anyone who looks up */
+  const c0 = WALLS.head/2 - 0.05, c1 = D*1.095;
+  B.box('cedar','roofs',{x:(from+to)/2, z:(c0+c1)/2, y:ESP+eave-1.0, sx:run, sy:0.35,
+                         sz:c1-c0, uv:0.5, ao:0.9, aoBot:0.66});
   /* And the roof over it, which GOES OUT OVER THE HEAD OF A CROSS-WALL where it
      is asked to. The roof stops on the wall's centerline, so the outer half of
      a 2.2 m wall is left showing between this roof and whatever stands past it.
@@ -897,11 +1212,16 @@ function buildPortico(B,a,b,o){
      is per end because at the platform's corners a portico runs into a corner
      bay, which already has its own roof over the junction. */
   const over = o.roofOver || [0,0];
+  /* It ends just inside the wall it leans on. A slope as long as the other
+     comes out through the wall's outer face, as a ledge all along the crown.
+     With `back` it falls only that far, to a gutter. */
+  const at = WALLS.head/2-0.05, fall = o.back || (ridge-eave)*(D*0.5-at)/(D*0.53+0.7);
   B.pushT((from+to)/2 + (over[1]-over[0])/2, 0, 0);
   B.gableRoof('roof','roofs',{x:0, z:D*0.5, y:ESP+eave, sx:run+over[0]+over[1],
                               sz:D*1.06,
                               ridgeH:ridge-eave, ridge:'x', overhang:0.7,
-                              overhangEnd:0, uv:0.22, gableMat:'ashlarFine'});
+                              overhangEnd:0, uv:0.22, gableMat:'ashlarFine',
+                              back:{at, fall}});
   B.pop();
   /* Cross-walls closing the ends of the run, so you cannot look along the
      colonnade from outside the platform at a corner. `{y0, at, w, h}` instead
@@ -930,7 +1250,7 @@ function buildPortico(B,a,b,o){
   }
 
   /* cornice at the open edge */
-  B.box('ashlarFine','roofs',{x:(from+to)/2, z:D*1.03, y:ESP+eave-0.5, sx:run, sy:0.7,
+  B.box('ashlarFine','roofs',{as:'eaves', x:(from+to)/2, z:D*1.03, y:ESP+eave-0.5, sx:run, sy:0.7,
                               sz:1.1, uv:0.3, ao:1, aoBot:0.6});
   popFrame(B);
 }
@@ -947,10 +1267,12 @@ function buildCornerBay(B, corner, aTo, bTo, id, name){
   const u = (p)=>{ const dx=p[0]-corner[0], dz=p[1]-corner[1];
                    const l=Math.hypot(dx,dz); return [dx/l, dz/l]; };
   const a = u(aTo), b = u(bTo);
-  const inward = [ (a[0]+b[0]), (a[1]+b[1]) ];
-  const il = Math.hypot(inward[0],inward[1]) || 1;
-  const cx = corner[0] + inward[0]/il * D*0.78;
-  const cz = corner[1] + inward[1]/il * D*0.78;
+  /* Its outer faces lie in those of the head walls that run into it, a hand's
+     breadth proud. Set out from its middle it hung a meter and more out over
+     the retaining wall, with a black joint under it. */
+  const back = D*0.75 - WALLS.head/2 - 0.08;
+  const cx = corner[0] + (a[0]+b[0])*back;
+  const cz = corner[1] + (a[1]+b[1])*back;
   B.part(id,{name, key:'gentiles', at:[cx, eave, cz]},()=>{
     B.pushT(cx, 0, cz);
     B.pushRotY(Math.atan2(-a[1], a[0]));
@@ -987,6 +1309,12 @@ function buildPorticoes(B){
                      at:[...(()=>{const p=[PLAT.NE[0]-14,PLAT.NE[1]+230];return [p[0],16,p[1]];})()]},()=>{
     buildPortico(B, PLAT.NE, PLAT.SE, {from:0, to:WALL_LEN.E,
       capEnds:[true,true],
+      /* The half of the roof toward the wall falls only this much below the wall's
+         head, to a shallow gutter along it. Let fall to the eaves' level, as it is
+         on the other two sides because the Antonia's posterns open there, it
+         leaves a trench over a meter deep behind the wall for the whole length of
+         the porch, and buries the head of the Shushan gatehouse in the slope. */
+      back:0.30,
       gates:[{at:GATES.shushan.at, w:GATES.shushan.w, full:true}]});
   });
   /* west—interrupted by the Antonia at the north end */
@@ -1034,7 +1362,7 @@ function buildPorticoes(B){
          in the wall that flashed in and out of view as you moved past it, and
          it claimed the gate ran into a tunnel, which is Barclay's and Warren's,
          not this one. */
-      gates:[ {at:GATES.robinson.at, w:5.6,  h:8.4, through:true},
+      gates:[ {at:GATES.robinson.at, w:GATES.robinson.w, h:GATES.robinson.h, through:true},
               /* `full` cuts the head wall through to its head and leaves the
                  gatehouse to dress its own opening, as at the Shushan Gate */
               {at:GATES.wilson.at, w:GATES.wilson.w, full:true} ]});
@@ -1049,7 +1377,7 @@ function buildRoyalStoa(B){
                       at:[150, STOA.ridge, PLAT.SE[1]-18]},()=>{
     const len = frameAlong(B, PLAT.SE, PLAT.SW);      // local +X: SE corner -> SW
     const D = STOA.aisleS + STOA.nave + STOA.aisleN;  // 34.6 m
-    const inset = 3.0;                                // set in from the wall face
+    const inset = STOA.inset;                         // set in from the wall face
 
     /* ONE pair of end faces, and every element clamped to them. What was here
        before was a dozen slightly different extents—run+2, run+3, run+4,
@@ -1091,9 +1419,9 @@ function buildRoyalStoa(B){
 
     /* architraves along the three free rows */
     for(let r=1;r<4;r++){
-      B.box('ashlarFine','base',{x:xM, z:rowZ[r], y:ESP+STOA.colH,
+      B.box('ashlarFine','base',{as:'architrave', x:xM, z:rowZ[r], y:ESP+STOA.colH,
         sx:xL, sy:1.75, sz:STOA.colD*1.9, uv:0.2, ao:1, aoBot:0.55});
-      B.box('ashlarFine','base',{x:xM, z:rowZ[r], y:ESP+STOA.colH+1.75,
+      B.box('ashlarFine','base',{as:'cornice', x:xM, z:rowZ[r], y:ESP+STOA.colH+1.75,
         sx:xL, sy:0.9, sz:STOA.colD*2.2, uv:0.28, ao:1, aoBot:0.7});
     }
 
@@ -1154,23 +1482,23 @@ function buildRoyalStoa(B){
        in the INNER face of this wall (below), not a slot through it. */
     for(const xEnd of [xE,xW]){
       /* THE WESTERN END IS PIERCED FOR ROBINSON'S GATE. The stair on the arch
-         climbs to a gate at the level of the esplanade twelve meters north of
-         the southwest corner, and the gate there "opened into the Royal Stoa"—
-         but this end wall stood across it, so the way in ran into blind masonry.
-         The Stoa's frame maps local z straight onto distance north of the south
-         wall, so the gate's station along this wall is the same twelve meters,
-         less where the wall itself begins.
+         climbs to a gate at the level of the esplanade 19.5 m north of the
+         southwest corner, which is within a meter of the nave's center line, and
+         the gate there "opened into the Royal Stoa"—but this end wall stood
+         across it, so the way in ran into blind masonry. The Stoa's frame maps
+         local z straight onto distance north of the south wall, so the gate's
+         station along this wall is the same, less where the wall itself begins.
 
          A SHADE LARGER THAN THE OPENING IN THE CROWN, because the two walls now
          stand a hand's breadth apart and the reveal the colonnade builds for the
-         gate runs through both of them. At the same 5.6 by 8.4 this wall's jambs
+         gate runs through both of them. At the same size this wall's jambs
          and soffit landed in the same planes as that reveal's; 0.2 m of daylight
          round it leaves the reveal to be the thing you see, which it already is.
          There is no lintel or threshold of this wall's own for the same reason—
          the colonnade dresses this doorway, and a second lintel at the same
          height as the colonnade's flickered against it across the whole head. */
       const ops = xEnd===xW
-        ? [{ at:GATES.robinson.at - (inset-1.6), w:5.8, h:8.6 }]
+        ? [{ at:GATES.robinson.at - (inset-1.6), w:GATES.robinson.w+0.2, h:GATES.robinson.h+0.2 }]
         : [];
       wallOpen(B,'ashlarFine','base',{from:[xEnd,inset-1.6], to:[xEnd,inset+D+1.6],
         y0:ESP, y1:ESP+STOA.aisleRoof, thick:2.0, uv:1/9.6, ao:0.95, grad:0.12,
@@ -1368,7 +1696,7 @@ function buildAntonia(B){
     for(const [ts,td,th] of towers){
       B.box('ashlar','base',{x:ts,z:td,y:y0,sx:tw,sy:th,sz:tw,
                              uv:1/9.6,ao:1,grad:0.22,skip:'B'});
-      B.box('ashlarFine','roofs',{x:ts,z:td,y:y0+th,sx:tw+1.6,sy:1.3,sz:tw+1.6,
+      B.box('ashlarFine','roofs',{as:'capping', x:ts,z:td,y:y0+th,sx:tw+1.6,sy:1.3,sz:tw+1.6,
                                   uv:0.24,ao:1,aoBot:0.6});
       for(let i=0;i<4;i++) for(let j=0;j<4;j++){
         if(i>0&&i<3&&j>0&&j<3) continue;
@@ -1476,7 +1804,9 @@ function buildPools(B){
                        at:[px, prim+4, pz]},()=>{
     B.pushT(px, 0, pz);
     B.pushRotY(Math.atan2(-u[1], u[0]));              // align to the wall
-    B.frame('paving','city',{x:0, z:0, sx:P.w+13, sz:P.d+13,
+    /* out over the heads of the walls that carry it, which stand a meter and a
+       half past the line they are built on */
+    B.frame('paving','city',{x:0, z:0, sx:P.w+16.1, sz:P.d+16.1,
                              ix:P.w, iz:P.d, y:prim, uv:1/8, ao:0.95});
     waterBasin(B,{x:0, z:0, w:P.w, d:P.d, rim:prim, depth:P.depth,
                   lining:'ashlar', layer:'city', freeboard:P.freeboard,
@@ -1523,7 +1853,7 @@ function buildGates(B){
   buildWilsonGate(B);
   buildWesternGates(B);
   buildShushanGate(B);
-  buildOlivetCauseway(B);
+  buildEasternStair(B);
   buildTadiGate(B);
 }
 
@@ -1533,236 +1863,135 @@ function buildGates(B){
        cut under all of it ---------------------------------------------- */
 function buildSouthernApproach(B){
   B.part('southSteps',{name:INFO.southSteps.n, key:'southSteps',
-                       at:[GATES.double.at, -6, PLAT.SW[1]+22]},()=>{
-    const S=SOUTH_STAIR;
-    const cx = S.cx;                        // the flight, carried east
-    const gz = PLAT.SW[1] + 2.4;            // the outer face of the wall
-    /* Thirty steps at the excavated riser of 0.22 m need 6.6 m of rise, so
-       the plaza is set at that depth below the threshold rather than at
-       whatever height the terrain function happens to give. The treads
-       alternate deep and shallow, as Mazar found them. */
-    const nUp = S.n, rise = S.rise, PLAT_GAP = 4.0;
-    const treads = [];
-    for(let i=0;i<nUp;i++) treads.push((i%2===0) ? S.treadA : S.treadB);
-    const stairDepth = treads.reduce((a,b)=>a+b, 0);      // 18.75 m
-    const plazaY = HULDAH_SILL - rise*nUp;
-
-    /* The flight climbs NORTHWARD toward the wall, so the lowest step is the
-       one furthest out on the plaza. Step 0 is a solid block spanning the
-       whole footprint; each step above it reaches back to the wall and stops
-       one tread short of the one below. Emitting them the other way round—
-       each slab reaching back to the wall as the height rose—left the
-       topmost slab covering the entire staircase, which is why this read as a
-       platform rather than as steps. */
-    let cum = 0;
-    for(let i=0;i<nUp;i++){
-      const depth = stairDepth - cum;        // wall out to this step's nosing
-      const top   = plazaY + rise*(i+1);
-      const k     = lerp(0.80,1,i/nUp);
-      /* STOPPING SHORT OF THE WALL. Run right up to it the flight left no room
-         for the platform in front of the Double Gate, so the gate had no landing
-         of its own: the last tread was the threshold. Four meters out. */
-      B.box('paving','base',{x:cx, z:gz + PLAT_GAP + depth/2, y:plazaY, sx:S.wTot,
-                             sy:top-plazaY, sz:depth, uv:0.32,
-                             ao:k*0.90, aoTop:k, skip:'B'});
-      cum += treads[i];
-    }
-    /* the plaza the stair rises from, and the scarp holding it up */
-    const pz = gz + stairDepth + 21;
-    B.box('paving','base',{x:cx, z:pz, y:plazaY-1.5, sx:S.wTot+38, sy:1.5, sz:44,
-                           uv:0.16, ao:0.95});
-    /* The scarp under the plaza, in segments each reaching the ground beneath
-       it. One box from a single depth stood clear of the hillside at the
-       corners, and the plaza read as a slab hanging in the air. */
-    for(let i=0;i<8;i++){
-      const zz = pz - 22 + 44*(i+0.5)/8;
-      const gLo = Math.min(groundLevel(cx-(S.wTot+38)/2, zz), groundLevel(cx, zz),
-                           groundLevel(cx+(S.wTot+38)/2, zz)) - 2.5;
-      B.box('rock','base',{x:cx, z:zz, y:gLo, sx:S.wTot+38, sy:(plazaY-1.5)-gLo,
-                           sz:44/8+0.2, uv:1/16, ao:0.9, grad:0.3, skip:'T'});
-    }
-    /* A RAMP BEYOND THE STAIRCASE. The flight now runs east to the front of the
-       miqweh and the rooms beside it; east of those the ground has fallen far
-       enough that the approach is a ramp off the street, which is the way a gate
-       taking carts and animals would be reached
-       from the street that ran east along the foot of the wall toward the
-       Ophel—by a ramp rather than steps, this being the gate that took the
-       traffic of the Temple's stores. */
-    const tg = GATES.triple.at;
-    /* The street the ramp comes down onto. It ran east along the foot of the
-       southern wall from the plaza to the southeast angle, where the road up
-       from the City of David and the Ophel arrived; Mazar and Ben-Dov found it
-       paved, and found it turning the corner northward. It has to be built to
-       the corner, because a ramp that stops in the air over open hillside—
-       which is what was here—asks the reader to believe the Temple's store
-       gate opened onto nothing.
-
-       The ground falls away hard going east: about 15 m below the plaza at the
-       ramp's foot and 28 m by the corner. So the street is carried on fill
-       retained against the wall, and the retaining face is built in segments,
-       each reaching down to the ground actually beneath it. One box from a
-       single sampled height would hang in the air at the eastern end, which is
-       the same mistake in a different place. */
-    const xW = cx + S.w/2, xE = PLAT.SE[0] + 5;
-    const zC = gz + 16, zD = 34;
-    B.box('paving','base',{x:(xW+xE)/2, z:zC, y:plazaY-1.5,
-                           sx:xE-xW, sy:1.5, sz:zD, uv:0.16, ao:0.95});
-    const nSeg = 22;
-    for(let i=0;i<nSeg;i++){
-      const xa = lerp(xW,xE,i/nSeg), xb = lerp(xW,xE,(i+1)/nSeg);
-      const gLo = Math.min(groundLevel(xa, zC), groundLevel(xb, zC),
-                           groundLevel((xa+xb)/2, zC+zD/2)) - 2.0;
-      B.box('ashlar','base',{x:(xa+xb)/2, z:zC, y:gLo, sx:xb-xa+0.15,
-                             sy:(plazaY-1.5)-gLo, sz:zD,
-                             uv:1/9.6, ao:0.9, grad:0.30, skip:'T'});
-    }
-    /* a parapet along its outer edge, where the drop is worth one */
-    B.box('ashlarFine','base',{x:(xW+xE)/2 + 12, z:zC+zD/2-0.55,
-                               y:plazaY, sx:xE-xW-24, sy:1.05, sz:1.1,
-                               uv:0.4, ao:0.95, skip:'B'});
-    (()=>{
-      /* A ramp 13 m wide climbing westward to the gate, with a landing in
-         front of the threshold so the gate opens onto something, parapets that
-         follow the slope, and nothing across the foot of it. */
-      const top = HULDAH_SILL, foot = plazaY;
-      const zA = gz + 1.0, zB = zA + 13.0;        // the width of the way up
-      const land = 9.0, rL = 30.0;                // landing depth, then the ramp
-      const xLandE = tg + 9.0;                    // east edge of the landing
-
-      /* the landing at the threshold */
-      B.box('paving','base',{x:tg, z:(zA+zB)/2, y:top-0.7, sx:18.0, sy:0.7,
-                             sz:zB-zA, uv:0.4, ao:0.95});
-      B.box('ashlar','base',{x:tg, z:(zA+zB)/2, y:top-12.0, sx:18.0, sy:11.3,
-                             sz:zB-zA, uv:1/9.6, ao:0.9, grad:0.24, skip:'T'});
-
-      /* the ramp, in short steps so its surface and its substructure agree */
-      const n = 30;
-      for(let k=0;k<n;k++){
-        const t0=k/n, t1=(k+1)/n;
-        const x0=xLandE + rL*t0, x1=xLandE + rL*t1;
-        const y = lerp(top, foot, (t0+t1)/2);
-        B.box('paving','base',{x:(x0+x1)/2, z:(zA+zB)/2, y:y-0.6,
-                               sx:x1-x0+0.3, sy:0.7, sz:zB-zA, uv:0.4,
-                               ao:lerp(1,0.86,t0), skip:'B'});
-        B.box('ashlar','base',{x:(x0+x1)/2, z:(zA+zB)/2, y:foot-1.4,
-                               sx:x1-x0+0.3, sy:y-foot+1.4, sz:zB-zA,
-                               uv:1/9.6, ao:0.88, grad:0.2, skip:'T'});
-        for(const zz of [zA-0.55, zB+0.55])       // parapets, following the slope
-          B.box('ashlarFine','base',{x:(x0+x1)/2, z:zz, y:y-0.5, sx:x1-x0+0.3,
-                                     sy:1.5, sz:1.1, uv:0.4, ao:0.95, skip:'B'});
+                       at:[GATES.double.at, SOUTH.plaza+9, SOUTH.foot-9]},()=>{
+    const {inner, sill, plaza, head, foot, W, E, west, east, south, land, out, ramp, end,
+           houses, houseD, shops, lane} = SOUTH, S = SOUTH_STAIR;
+    const over = (x0,x1,z0,z1) => ({x:(x0+x1)/2, z:(z0+z1)/2, sx:x1-x0, sz:z1-z0});
+    const low = (x0,x1,z0,z1)=>{
+      let g = plaza - 1.5;
+      for(const x of [x0,(x0+x1)/2,x1]) for(const z of [z0,(z0+z1)/2,z1])
+        g = Math.min(g, groundLevel(x,z));
+      return g - 2;
+    };
+    /* A FLOOR ON FILL, in lengths that each reach the ground beneath them. One
+       box from a single depth stands clear of the hillside at the corners, and
+       the ground here falls thirty meters from one end to the other. */
+    const terrace = (x0,x1,z0,z1)=>{
+      B.box('paving','base',{...over(x0,x1,z0,z1), y:plaza-1.5, sy:1.5, uv:0.16, ao:0.95});
+      const n = Math.max(1, Math.round((x1-x0)/8));
+      for(let i=0;i<n;i++){
+        const a = lerp(x0,x1,i/n), b = lerp(x0,x1,(i+1)/n), g = low(a,b,z0,z1);
+        B.box('ashlar','base',{...over(a,b,z0,z1), y:g, sy:plaza-1.5-g, uv:1/7.2,
+                               ao:0.9, grad:0.3, skip:'T'});
       }
-      /* No flight south off the landing. The platform along the southern side
-         runs at the level of the gates and connects the Double Gate's landing to
-         this one, so the Triple Gate is reached ALONG it—which is where the
-         stairs into it come from, and why a separate flight down to the plaza
-         was solving a problem that does not exist. The ramp east remains. */
+    };
+    terrace(west, east, foot, south);            // the plaza
+    terrace(west, W-1, shops, foot);             //   its wing beside the stair
+    terrace(E, end, inner, foot);                // and the street to the southeast angle
+    /* parapets where that street stands high */
+    B.box('ashlarFine','base',{...over(east, end, foot-0.6, foot), y:plaza-0.2, sy:1.25, uv:0.4, ao:0.95});
+    B.box('ashlarFine','base',{...over(end-0.6, end, inner, foot-0.6), y:plaza-0.2, sy:1.25, uv:0.4, ao:0.95});
 
-      /* Parapets round the landing—on its WEST side and its outer edge,
-         leaving the gate open to the north and the ramp open to the east. Run
-         round all four the north one stood square across the threshold, and the
-         gate opened onto a low wall. */
-      B.box('ashlarFine','base',{x:tg, z:zB+0.55, y:top-0.1, sx:18.0, sy:1.5,
-                                 sz:1.1, uv:0.4, ao:0.95, skip:'B'});
-      /* NO PARAPET ON THE LANDING'S WEST SIDE. The platform at gate level arrives
-         from that side, and a wall across it was exactly the interruption it
-         must not have. Its outer edge is railed, and the gate is open north. */
-    })();
+    /* ---- THE GREAT STAIR. Each tread is its own block, as deep as its going,
+       between two low cheeks; the last riser is the edge of the paved way, so
+       thirty risers have twenty-nine treads. ---- */
+    let z = foot;
+    SOUTH.treads.forEach((t,i)=>{
+      const top = plaza + S.rise*(i+1), k = lerp(0.8,1,i/S.n);
+      B.box('paving','base',{...over(W-0.2, E+0.2, z-t, z), y:top-S.rise-0.4, sy:S.rise+0.4,
+                             uv:0.32, ao:k*0.9, aoTop:k, skip:'B'});
+      z -= t;
+    });
+    for(const [x,g] of [[W-0.5, low(W-1,W,head,foot)], [E+0.5, plaza-1]])
+      B.wall('ashlar','base',{from:[x,foot+0.7], to:[x,head], y0:g,
+        y1:plaza+S.rise+0.35, y1b:sill+0.5, thick:1, uv:1/4.8, ao:1});
 
-    /* ---- IN FRONT OF THE GATES ----------------------------------------
-       After Fig. 50 of Baruch and Reich ('Atiqot 85, 2016)—the Israel
-       Antiquities Authority's reconstruction of this corner—and Ritmeyer's
-       drawing of the same.
+    /* ---- THE WAY ALONG THE WALL, one surface level with both sills. In front
+       of the stair there is nothing to rail; at its end, and where a gap opens
+       beside a building, there is. ---- */
+    const railed = (x0,x1,z0,z1) => B.box('ashlarFine','base',{...over(x0,x1,z0,z1), y:sill-0.4,
+      sy:1.4, uv:0.4, ao:0.97});
+    B.box('paving','base',{...over(W-1, land[1], inner, head), y:sill-0.7, sy:0.7, uv:0.34, ao:0.97});
+    const g = low(W-1, W, inner, head);
+    B.box('ashlar','base',{...over(W-0.9, land[1], inner, head-0.1), y:g, sy:sill-0.7-g,
+                           uv:1/7.2, ao:0.9, grad:0.24, skip:'T'});
+    railed(W-0.9, W-0.4, shops, head);
+    railed(houses[0][1]+0.35, houses[1][0]-0.35, head-0.5, head);
+    railed(houses[1][1]+0.35, land[0], head-0.5, head);
 
-       ONE CONTINUOUS SURFACE AT GATE LEVEL. The platform runs the whole way
-       along the wall, in front of the Double Gate as well as the Triple, and the
-       two buildings on the plaza are carried up so that their ROOFS come out at
-       the same height as it—which is what Fig. 50 shows, and which is why
-       there is no parapet along the platform's outer edge: there is no drop
-       there to rail. The eastern gate is reached along the platform, so the
-       flight running south off it has gone; it was descending to the plaza and
-       arriving at the side of a building.
-
-       Both buildings are roofed, and their entrances are simply black. The
-       western houses Miqwe 6049 of Baruch and Reich's Area A; the three rock-cut
-       vaulted rooms of Area B are the substructure beneath them, 7.2-7.5 m south
-       of the gate. */
+    /* THE TRIPLE GATE'S LANDING, a platform wide enough to turn on, and east of
+       it the ramp. Baruch and Reich restore a flight of steps here instead, the
+       width of the gate, on the vaulted rooms cut in the rock 7.2-7.5 m south of
+       it; none of its steps was found in place. A ramp is what a gate taking the
+       wood and the stores of the Temple would want. */
+    B.box('paving','base',{...over(land[0], land[1], head, out), y:sill-0.7, sy:0.7, uv:0.34, ao:0.95});
+    B.box('ashlar','base',{...over(land[0], land[1], head-0.1, out-0.05), y:plaza-1, sy:sill-0.7-plaza+1,
+                           uv:1/7.2, ao:0.9, grad:0.24, skip:'T'});
+    railed(land[0], land[0]+0.5, head, out);
+    railed(land[0]+0.5, land[1], out-0.5, out);
     {
-      const stY = plazaY, tTop = HULDAH_SILL;
-      const bH  = tTop - stY;                   // roofs level with the platform
-      const tz0 = gz + 0.4, tz1 = gz + 5.4;
-      const tx0 = SOUTH_STAIR.cx - SOUTH_STAIR.wTot/2;
-      const tx1 = tg + 9.0;
-      B.box('paving','base',{x:(tx0+tx1)/2, z:(tz0+tz1)/2, y:tTop-0.7,
-        sx:tx1-tx0, sy:0.7, sz:tz1-tz0, uv:0.34, ao:0.97});
-      B.box('ashlar','base',{x:(tx0+tx1)/2, z:(tz0+tz1)/2, y:stY-1.0,
-        sx:tx1-tx0, sy:(tTop-0.7)-(stY-1.0), sz:tz1-tz0,
-        uv:1/9.6, ao:0.9, grad:0.24, skip:'T'});
-
-      /* THE TWO BUILDINGS, roofed level with the platform and abutting it */
-      /* jambs and a lintel round an opening; the dark itself is set behind it */
-      const black = (bx,zf2,dw,dh)=>{
-        for(const sd of [-1,1])
-          B.box('ashlarFine','base',{x:bx+sd*(dw/2+0.55), z:zf2-0.25, y:stY,
-            sx:1.1, sy:dh, sz:1.1, uv:0.4, ao:0.95});
-        B.box('ashlar','base',{x:bx, z:zf2-0.25, y:stY+dh-0.06, sx:dw+2.4,
-          sy:0.9, sz:1.3, uv:1/9.6, ao:1});
-      };
-      /* FOUR WALLS AND A ROOF, not a solid block. Built solid, the doorway's dark
-         panel sat INSIDE the stone and what showed was stone: the entrances have
-         to be holes in a wall, not a color laid over one. */
-      for(const [bx,bw,bd] of [[131, 16.0, 12.0], [151, 13.0, 12.0]]){
-        const bz = tz1 + bd/2 - 0.4;            // abutting the platform
-        const wt = 1.2, x0 = bx-bw/2, x1 = bx+bw/2;
-        const z0 = bz-bd/2, z1 = bz+bd/2;
-        for(const [f,t] of [[[x0,z0],[x1,z0]],[[x1,z0],[x1,z1]],[[x0,z1],[x0,z0]]])
-          B.wall('ashlarFine','base',{from:f, to:t, y0:stY, y1:stY+bH,
-            thick:wt, uv:0.34, ao:1, grad:0.12});
-        /* the southern face, pierced */
-        wallOpen(B,'ashlarFine','base',{from:[x1,z1], to:[x0,z1], y0:stY,
-          y1:stY+bH, thick:wt, uv:0.34, ao:1, grad:0.12,
-          openings:[{at:bw/2, w:2.8, h:3.6}]});
-        /* the dark of the inside, standing just behind the opening */
-        B.box('shadow','base',{x:bx, z:z1-wt/2-0.9, y:stY, sx:2.8, sy:3.6,
-          sz:1.6, uv:0.4, ao:0.07});
-        B.box('paving','base',{x:bx, z:bz, y:stY-0.3, sx:bw-2*wt, sy:0.4,
-          sz:bd-2*wt, uv:0.5, ao:0.9});
-        B.box('paving','roofs',{x:bx, z:bz, y:stY+bH-0.35, sx:bw+0.7, sy:0.45,
-          sz:bd+0.7, uv:0.34, ao:0.97, aoBot:0.62});
-        black(bx, z1, 2.8, 3.6);
-      }
-
-      /* MIQWE 6049, inside the western of the two—sunk in its floor, so it is
-         housed rather than standing in the open, and the roof over it is the
-         platform you walk on. */
-      {
-        const bx=131, bd=12.0, bz=tz1+bd/2-0.4;
-        const pw=8.0, pd=5.0, prim2=stY+0.4;
-        waterBasin(B,{x:bx-2.0, z:bz+1.0, w:pw, d:pd, rim:prim2, depth:3.0,
-          lining:'plaster', curb:0.7, curbH:0.5, freeboard:0.4, uv:0.5});
-        const nS=7, sr=2.6/nS, st=(pd*0.45)/nS;
-        for(let k=0;k<nS;k++)
-          B.box('plaster','base',{x:bx-2.0, z:bz+1.0-pd/2+0.45+st*(k+0.5),
-            y:prim2-0.4-sr*(k+1), sx:pw-1.2, sy:sr+0.06, sz:st+0.06,
-            uv:0.6, ao:lerp(0.94,0.7,k/(nS-1)), skip:'B'});
-      }
+      const zm = (inner+out)/2, w = out-inner, run = {from:[land[1],zm], to:[ramp,zm]};
+      B.wall('paving','base',{...run, y0:sill-0.6, y0b:plaza-0.6, y1:sill, y1b:plaza,
+                              thick:w, uv:0.34, ao:0.95});
+      B.wall('ashlar','base',{...run, y0:plaza-1, y1:sill-0.6, y1b:plaza-0.6, thick:w-0.1,
+                              uv:1/7.2, ao:0.9, top:false});
+      B.wall('ashlarFine','base',{from:[land[1],out-0.25], to:[ramp,out-0.25], y0:sill-0.4,
+        y0b:plaza-0.4, y1:sill+1, y1b:plaza+1, thick:0.5, uv:0.4, ao:0.95});
     }
 
-    /* Ritual baths, cut down into the rock rather than standing on it: a
-       curb round a dark shaft, with steps down into the water. Dozens were
-       found in this area, for pilgrims to immerse before going up. */
-    const mk = mulberry32(4004);
-    for(let i=0;i<9;i++){
-      const bx = cx - 40 + i*10.2 + (mk()-0.5)*4;
-      const bz = pz - 6 + (i%3)*11 + (mk()-0.5)*5;
-      /* The plaza is a solid slab, so a basin sunk into it is simply covered
-         by the paving—there is no hole to see down. These therefore sit in a
-         raised coping, water a hand's breadth above the pavement, which many
-         excavated mikva'ot in fact had. The steps down are inside and below
-         the water, so they are not built. */
-      waterBasin(B,{x:bx, z:bz, w:3.4, d:3.4, rim:plazaY+0.52, depth:2.2,
-                    lining:'plaster', curb:0.55, curbH:0.52,
-                    freeboard:0.36, uv:0.5});
+    /* ---- THE TWO BUILDINGS BETWEEN THE GATES, their roofs carrying the way out
+       over them. The Ritmeyers restore a bathhouse on the west, for the many
+       pools cut in the rock there, and a council house on the east (BAR 15:6,
+       1989). FOUR WALLS AND A ROOF, not a solid block: in a solid one the dark of
+       the doorway stood inside the stone, and what showed was stone. ---- */
+    houses.forEach(([x0,x1],i)=>{
+      const z0 = head-0.4, z1 = head+houseD, wt = 1.2, hw = wt/2, bw = x1-x0, bx = (x0+x1)/2,
+            wall = {y0:plaza, y1:sill-0.35, thick:wt, uv:0.34, ao:1, grad:0.12};
+      /* the front and back run the whole width and the sides stand between them */
+      B.wall('ashlarFine','base',{...wall, from:[x0,z0+hw], to:[x1,z0+hw]});
+      for(const x of [x0+hw, x1-hw])
+        B.wall('ashlarFine','base',{...wall, from:[x,z0+wt], to:[x,z1-wt]});
+      wallOpen(B,'ashlarFine','base',{...wall, from:[x1,z1-hw], to:[x0,z1-hw],
+        openings:[{at:bw/2, w:2.8, h:3.6}]});
+      /* the dark of the inside, just behind the opening, and its surround */
+      B.box('shadow','base',{x:bx, z:z1-wt-0.9, y:plaza, sx:3, sy:3.8, sz:1.6, uv:0.4, ao:0.07});
+      for(const sd of [-1,1])
+        B.box('ashlarFine','base',{x:bx+sd*1.9, z:z1-0.25, y:plaza, sx:1.1, sy:3.6, sz:0.7, uv:0.4, ao:0.95});
+      B.box('ashlar','base',{x:bx, z:z1-0.25, y:plaza+3.54, sx:5.2, sy:0.9, sz:0.9, uv:1/4.8, ao:1});
+      B.box('paving','roofs',{...over(x0-0.35, x1+0.35, head, z1+0.35), y:sill-0.45, sy:0.45,
+                              uv:0.34, ao:0.97, aoBot:0.62});
+      if(i) return;
+      /* the pool, sunk in the floor of the bathhouse */
+      const cx = bx-2, cz = (z0+z1)/2+1, pw = 8, pd = 5, rim = plaza+0.4, nS = 7, st = pd*0.45/nS;
+      waterBasin(B,{x:cx, z:cz, w:pw, d:pd, rim, depth:3.0, lining:'plaster', curb:0.7,
+                    curbH:0.5, freeboard:0.4, uv:0.5});
+      for(let k=0;k<nS;k++)
+        B.box('plaster','base',{x:cx, z:cz-pd/2+0.45+st*(k+0.5), y:rim-0.4-2.6/nS*(k+1),
+          sx:pw-1.2, sy:2.6/nS+0.06, sz:st+0.06, uv:0.6, ao:lerp(0.94,0.7,k/(nS-1)), skip:'B'});
+    });
+
+    /* ---- WEST OF THE STAIR, the way to it from the street under the western
+       wall. A paved slope climbs from the corner to the plaza; beside it, over a
+       row of shops, the narrow street that ran along the foot of the wall goes
+       up to the gates in long steps. ---- */
+    {
+      const x0 = STREET.wall, rail = 0.35, proud = 0.08, zc = (inner+shops)/2;
+      pavedWay(B,'base',{from:[x0,(shops+lane)/2], to:[west,(shops+lane)/2],
+                         y0:southSlopeAt(x0), y1:plaza, w:lane-shops});
+      flight(B,'base',{from:[x0,zc+(proud-rail)/2], to:[W-1,zc+(proud-rail)/2], y0:southStepsAt(x0),
+        y1:sill, w:shops-inner-rail+proud, rail, sides:[1], uv:0.3, foot:0.95});
+      shopRow(B,'base',[W-1,shops],[x0,shops],{ deep:shops-inner,
+        floor:s=>southSlopeAt(W-1-s), roof:s=>southStepsAt(W-1-s) });
     }
+
+    /* RITUAL BATHS, cut down into the rock rather than standing on it: dozens
+       were found here, for pilgrims to immerse before going up. The plaza is one
+       slab, and a basin sunk into it is simply covered by the paving, so these
+       have a raised coping, as many did, with the water a hand's breadth above
+       the pavement. The steps down are below the water and are not built. */
+    for(const [x,z] of SOUTH.baths)
+      waterBasin(B,{x, z, w:3.4, d:3.4, rim:plaza+0.52, depth:2.2, lining:'plaster',
+                    curb:0.55, curbH:0.52, freeboard:0.36, uv:0.5});
   });
 }
 
@@ -1770,245 +1999,165 @@ function buildSouthernApproach(B){
 function buildHuldahGates(B){
   B.part('huldah',{name:INFO.huldah.n, key:'huldah',
                    at:[GATES.double.at, -3, PLAT.SW[1]+3]},()=>{
-    for(const [g,nBays] of [[GATES.double,2],[GATES.triple,3]]){
-      const cx=g.at, zf=PLAT.SW[1]+2.35;
-      const sill = HULDAH_SILL;
-      const bw = g.w/nBays;                 // the clear width of one bay
-      const spring = sill + g.h*0.55;       // where the arches start to turn
-      const crown  = spring + bw*0.82/2;    // the top of the arch ring
-      const head   = crown + 1.5;           // the molding over it
-      for(let i=0;i<nBays;i++){
-        const x = cx - g.w/2 + bw*(i+0.5);
-        /* A PASSAGE, NOT A PLATE WITH HOLES IN IT. The ring was 1.5 m deep in a
-           wall 4.6 m thick, with the dark hung 1.4 m behind it, so from any
-           angle off the axis you saw how thin it was and the gate read as
-           paper. The reveal now runs back through the whole thickness of the
-           wall—jambs, a vault over them and the dark beyond—which is what
-           the surviving domed bays of the Double Gate actually are. */
-        const dep = 3.6, ow2 = bw*0.82;
-        /* Each bay owns exactly half the shared pier. Wider jambs/rings plus
-           a separate pier duplicated their front faces, producing a black
-           stripe between the doors in Cycles. The spandrels meet at the same
-           bay boundary, with no overlapping fronts above the springing. */
-        const ringTh = (bw-ow2)/2;
-        /* THE PASSAGE IS DARK, all the way in. Set the dark 4.7 m back behind a
-           lit reveal and the gate read as a wall with recesses in it; a Huldah
-           gate opens on a vaulted passage running north under the Royal Stoa,
-           and what you see from the plaza is black. The jambs and the ring still
-           frame it, so the depth is there—it is just not lit. */
-        /* THE DARK GOES UP TO THE CROWN. It used to stop at the springing and a
-           `shadow` RING cap the rest, which worked only while that ring was
-           wound inside out and could be seen from in front. Wound right it is a
-           vault, and a vault 3.6 m deep and 4 m across subtends almost nothing
-           head-on: you looked straight over the springing at the lit masonry
-           behind it.
-
-           THE HEAD IS A DISC, NOT A BOX, and everything here stays on the one
-           plane the rest of the reveal is on. There is no room to stagger it:
-           the wall's face is at 487.0 and the reveal stands only to 487.15, so a
-           box set back far enough to clear the ring's own face landed within
-           three centimeters of the wall and the black flickered across it as
-           the camera moved. Nothing is gained by the setback anyway—a box
-           inside the opening cannot foul the ring, whose face is an annulus
-           outside the intrados; only the box's CORNERS reach out that far. So
-           the head is filled with a shape that has none: `arch` with a span of
-           nothing is a filled half-disc, radius three centimeters inside the
-           soffit, sharing its plane with the jambs and the ring and overlapping
-           neither. */
-        B.box('shadow','base',{x, z:zf-dep/2-0.2, y:sill, sx:ow2,
-                               sy:spring-sill, sz:dep, uv:0.5, ao:0.10});
-        B.arch('shadow','base',{x, z:zf-dep/2-0.2, y:spring, span:0,
-                                thick:ow2/2-0.03, depth:dep, axis:'x', seg:10,
-                                uv:0.5});
-        /* the reveal: side walls and a barrel over them, right through */
+    for(const g of [GATES.double, GATES.triple]){
+      const n = g.bays, cx = g.at, sill = HULDAH_SILL;
+      const { w, clear, ring, spring, crown, top } = huldahBay(g);
+      const bay = i => cx - g.w/2 + w*(i+0.5);
+      const { front:z0, inner:z1, hall:z2, foot, rise:step, tread, end:z3 } = huldahPassage(g);
+      const zf = z0+0.2;
+      /* Each bay owns exactly half the pier it shares with the next, and its
+         arch, its spandrels and its jambs stop there. Wider jambs with a pier
+         of their own between them duplicated their front faces, and the pair
+         of doors had a black stripe down the middle. */
+      const passage = (za, zb, fill) => { for(let i=0;i<n;i++){
+        const x = bay(i), z = (za+zb)/2, depth = za-zb;
         for(const sd of [-1,1])
-          B.box('ashlarFine','base',{x:x+sd*(ow2/2+ringTh/2), z:zf-dep/2-0.2, y:sill,
-            sx:ringTh, sy:spring-sill, sz:dep, uv:0.4, ao:0.9, grad:0.12});
-        B.arch('ashlarFine','base',{x, z:zf-dep/2-0.2, y:spring, span:ow2,
-                                    thick:ringTh, depth:dep, axis:'x', seg:10,
-                                    uv:0.4});
-        /* AND THE SPANDRELS. Bare rings here read as cut paper—daylight over
-           every haunch between the ring and the molding it carries—which is
-           the same fault the arcades had. Filled to the top of the RING, not to
-           the intrados crown: stopped there the fill was a ring's thickness
-           short, and the back of the ring stood clear of it right through the
-           reveal, which the molding covers only at the face. Sliced round the
-           ring, so nothing intrudes into the passage. */
-        archSpandrel(B,'ashlarFine','base',{x, z:zf-dep/2-0.2, y:spring,
-          span:ow2, thick:ringTh, depth:dep, axis:'x', seg:10, deckY:crown+ringTh,
-          uv:0.4, ao:0.98});
+          B.box('ashlarFine','base',{x:x+sd*(clear+ring)/2, z, y:sill,
+            sx:ring, sy:spring-sill, sz:depth, uv:0.4, ao:0.9, grad:0.12});
+        B.arch('ashlarFine','base',{x, z, y:spring, span:clear, thick:ring, depth,
+                                    axis:'x', seg:10, uv:0.4});
+        /* filled to the top of the RING, not to the underside of its crown:
+           stopped there, the back of the ring stood clear of the fill */
+        archSpandrel(B,'ashlarFine','base',{x, z:za-fill/2, y:spring, span:clear,
+          thick:ring, depth:fill, axis:'x', seg:10, deckY:top, uv:0.4, ao:0.98});
+      } };
+      passage(z0, z1, z0-z1);
+      passage(z2, z3, 1.2);
+
+      /* THE VESTIBULE, two bays deep, under shallow domes that meet over a
+         column. Two of the Double Gate's four survive, and the column with
+         them. A dome goes through the four corners of its bay and comes down
+         along each side of it in an arc half as high as itself: `dip` is that
+         height, and it has to clear the arch below it. */
+      const rise = w*0.31, dip = rise/2, yC = top+0.2-dip;
+      for(let i=0;i<n;i++) for(const k of [0.5,1.5])
+        B.box('ashlarFine','base',{as:'sail', x:bay(i), z:z1-w*k, y:yC, sx:w, sy:rise, sz:w,
+                                   uv:0.4, ao:0.8});
+      for(let i=1;i<n;i++){
+        const x = cx-g.w/2+w*i, z = z1-w;
+        B.column({mat:'marble', x, z, y:sill, d:w*0.2, h:yC-0.5-sill});
+        B.box('ashlarFine','base',{x, z, y:yC-0.5, sx:w*0.26, sy:0.55, sz:w*0.26, uv:0.4, ao:0.9});
       }
+      for(const sd of [-1,1]){
+        B.box('ashlarFine','base',{x:cx+sd*(g.w/2+0.5), z:(z1+z2)/2, y:sill, sx:1, sz:z1-z2,
+          sy:yC+dip+0.3-sill, uv:0.3, ao:0.85, grad:0.12, skip:sd<0?'WNSTB':'ENSTB'});
+        B.box('ashlarFine','base',{x:cx+sd*(g.w/2-0.1), z:z1-w, y:sill, sx:0.5, sz:w*0.2,
+          sy:yC+0.05-sill, uv:0.3, ao:0.9, skip:'TB'});                 // what answers the column on the wall
+      }
+      for(const z of [z1+0.2, z2-0.2])                                  // the walls over the arches, up to the domes
+        B.box('ashlarFine','base',{x:cx, z, y:top, sx:g.w, sy:yC+dip+0.3-top, sz:0.4,
+          uv:0.3, ao:0.85, skip:'EWTB'});
+
+      /* one floor from the sill to the foot of the stairs, and an aisle to
+         each door climbing north under the Royal Stoa into the dark */
+      const end = foot-0.1;
+      B.box('paving','base',{x:cx, z:(SOUTH.inner+end)/2, y:sill-0.5, sx:g.w, sy:0.5,
+                             sz:SOUTH.inner-end, uv:0.4, ao:0.8});
+      for(let i=0;i<n;i++)
+        B.stairs('paving','base',{x:bay(i), z:foot, y:sill, n:Math.floor((foot-z3)/tread), rise:step,
+                                  tread, w:clear, dir:'N', uv:0.4});
+      B.box('shadow','base',{x:cx, z:z3-0.3, y:sill, sx:g.w+0.4, sy:top-sill+0.4, sz:0.6,
+                             uv:0.4, ao:0.10});
+
       /* a molded frame round the whole opening */
+      const head = crown+1.5;
       B.box('ashlarFine','base',{x:cx, z:zf-0.1, y:crown,
                                  sx:g.w+3.4, sy:head-crown, sz:1.1, uv:0.35, ao:1});
       for(const s of [-1,1])
         B.box('ashlarFine','base',{x:cx+s*(g.w/2+1.4), z:zf-0.1, y:sill, sx:1.6,
                                    sy:crown-sill, sz:1.1, uv:0.35, ao:1});
-      /* the threshold, and the vaulted passage running north beneath the
-         Royal Stoa to a stair that came up into the open esplanade */
-      B.box('paving','base',{x:cx, z:zf-1.6, y:sill-0.5, sx:g.w, sy:0.5, sz:3.4,
-                             uv:0.4, ao:0.8});
-      B.box('shadow','base',{x:cx, z:zf-9, y:sill, sx:g.w*0.8, sy:spring-sill, sz:14,
-                             uv:0.4, ao:0.10});
     }
   });
 }
 
 /* ---- Robinson's Arch ------------------------------------------- */
 function buildRobinsonsArch(B){
+  const R = ROBINSON;
   B.part('robinson',{name:INFO.robinson.n, key:'robinson',
-                     at:[-14, -5, PLAT.SW[1]-GATES.robinson.at]},()=>{
-    const z0 = PLAT.SW[1] - GATES.robinson.at;      // 12 m north of the corner
-    const span = GATES.robinson.span, depth = 15.2; // 50 ft wide, as excavated
-    const streetY = streetLevelAt(PLAT.SW[1]-GATES.robinson.at);
-    const springY = -13.2;
-    const pierX   = -(span + 3.4);                  // the pier, west of the street
+                     at:[R.archX, R.landing+4, R.z]},()=>{
+    const yAt = z => lerp(R.landing, R.street, (z-R.zTop)/R.run);
+    const under = z => Math.min(yAt(z), R.landing) - 0.1;
+    const footing = z => Math.min(streetLevelAt(z), groundLevel(R.x,z),
+                                  groundLevel(R.x-R.bodyW/2,z)) - 1.5;
 
     /* THE GREAT ARCH. It springs from the wall and crosses WEST over the
        Herodian street, landing on the pier—which is why the street runs on
-       beneath it rather than stopping. */
-    const archX = -(span/2+1.7), rTh = 1.9;
-    B.arch('ashlar','base',{x:archX, z:z0, y:springY, span,
-                            thick:rTh, depth, axis:'x', seg:16, uv:0.2});
+       beneath it rather than stopping. Its haunches are filled level to the
+       landing, and the flight goes up over that. */
+    B.arch('ashlar','base',{x:R.archX, z:R.z, y:R.spring, span:R.span,
+                            thick:R.thick, depth:R.depth, axis:'x', seg:20, uv:0.2});
+    archSpandrel(B,'ashlar','base',{x:R.archX, z:R.z, y:R.spring, span:R.span,
+      thick:R.thick, depth:R.depth, axis:'x', seg:20, uv:0.2, ao:0.95,
+      deckAt: x => lerp(R.landing, ESP,
+                        clamp((x-R.pierE)/(R.head-R.pierE),0,1)) - 0.1});
+    /* the offset course it springs from, a foot and a quarter proud */
+    B.box('ashlar','base',{x:R.face-0.09, z:R.z, y:R.spring-1.05, sx:0.58, sy:1.05,
+                           sz:R.depth, uv:1/9.6, ao:1, aoBot:0.6});
 
-    /* THE LANDING RIDES ON THE ARCH'S BACK, and its height is derived from the
-       extrados rather than chosen. It used to sit a meter below the INTRADOS
-       crown, which is two and a half meters below the extrados where the ring
-       leaves the pier: the flight that starts there therefore began inside the
-       arch that carries it, and the arch's back came up through the treads over
-       most of the span. Nothing showed while the ring was wound inside out—
-       an extrados you cannot see cannot be seen breaking through anything—so
-       the two faults hid each other.
+    /* THE PIER AND THE BUILDING BEHIND IT, from the ground up to the landing
+       it carries. Along the street its foot is five small piers with a shop
+       between each and the next. The block is longer than the arch is wide, as
+       the pier was found, so that the two never present the same face. */
+    const y0 = streetLevelAt(R.z), sill = y0+0.15, lint = sill+R.shopH;
+    const top = R.landing-0.3, base = Math.min(footing(R.z), footing(R.z-R.pierL/2));
+    const small = (R.pierL - 4*R.shopW)/5;
+    B.box('ashlar','base',{x:R.x, z:R.z, y:base, sx:R.bodyW, sy:sill-base,
+                           sz:R.pierL, uv:1/9.6, ao:0.95});
+    B.box('ashlar','base',{x:R.x-R.shopD/2, z:R.z, y:sill, sx:R.bodyW-R.shopD,
+                           sy:R.shopH, sz:R.pierL, uv:1/9.6, ao:0.8, skip:'TB'});
+    for(let i=0;i<5;i++)
+      B.box('ashlar','base',{x:R.pierE-R.shopD/2, y:sill, sx:R.shopD, sy:R.shopH,
+        z:R.z-R.pierL/2+small/2+i*(small+R.shopW), sz:small, uv:1/9.6, ao:0.95,
+        skip:'TB'});
+    B.box('ashlar','base',{x:R.x, z:R.z, y:lint, sx:R.bodyW, sy:top-lint,
+                           sz:R.pierL, uv:1/9.6, ao:1, aoBot:0.4, grad:0.12});
+    /* over each lintel a relieving arch, flush but for a finger's breadth */
+    for(let i=0;i<4;i++)
+      B.arch('ashlarFine','base',{x:R.pierE-0.12, y:lint+0.55, span:R.shopW,
+        z:R.z-R.pierL/2+small+R.shopW/2+i*(small+R.shopW), thick:0.42, depth:0.34,
+        axis:'z', seg:10, uv:0.5});
 
-       Every station of the flight has to clear the extrados beneath it, and the
-       one that binds is not the crown but a little east of the springing, where
-       the ring is still climbing steeply and the stair has barely left the
-       landing. So walk the flight and take the highest start it demands. */
-    const gy = ESP - 0.4, n1 = 16;         // the pavement at the head of the flight
-    const xFoot = pierX + 3.8, xHead = -1.2;
-    const extradosAt = xx => springY +
-      Math.sqrt(Math.max(0, (span/2+rTh)**2 - (xx-archX)**2));
-    let landTop = springY;
-    for(let k=0;k<24;k++){                 // t = 1 is the pavement, and fixed
-      const t = k/24;
-      landTop = Math.max(landTop,
-                         (extradosAt(lerp(xFoot,xHead,t)) + 0.87 - t*gy)/(1-t));
+    /* THE LANDING. Without one the two flights simply abutted in mid-air. A
+       rail belongs on the open sides only: the north and the west. */
+    B.box('paving','base',{x:R.x, z:R.z, y:R.landing-0.6, sx:R.bodyW-0.4, sy:0.6,
+                           sz:R.pierL-0.4, uv:0.4, ao:1});
+    const rW = R.x-R.bodyW/2+0.1+R.rail/2, rN = R.z-R.pierL/2+0.1+R.rail/2;
+    B.wall('ashlarFine','base',{from:[rW,R.zTop], to:[rW,rN-R.rail/2],
+      y0:top-0.05, y1:R.landing+1.2, thick:R.rail, uv:0.4, ao:1});
+    B.wall('ashlarFine','base',{from:[rW+R.rail/2,rN], to:[R.pierE+0.1,rN],
+      y0:top-0.05, y1:R.landing+1.2, thick:R.rail, uv:0.4, ao:1});
+
+    /* up over the arch to the gate */
+    flight(B,'base',{from:[R.pierE,R.z], to:[R.head,R.z], y0:R.landing, y1:ESP,
+                     w:R.depth-1.4, rail:R.rail, ends:[0,0.2]});
+
+    /* AND DOWN TO THE STREET, over seven vaults. Each springs from the line of
+       the steps it carries, minus the ring's rise and what the slope takes from
+       it; interpolated separately the two had different gradients, and the
+       flight passed through its own arches. The piers stand a finger proud of
+       the rings that land on them. Past the last vault the flight is so near
+       the pavement that it is solid, which is what a viaduct does as it meets
+       the ground. */
+    const slope = (R.landing-R.street)/R.run;
+    const ring = 0.7, aSpan = R.bayW - 2*ring, r = aSpan/2 + ring;
+    for(let i=0;i<R.bays;i++){
+      const zc = R.zTop + (i+0.5)*R.bayW;
+      const o = {x:R.x, z:zc, y:under(zc) - r*Math.hypot(1,slope) - 0.05,
+                 span:aSpan, thick:ring, depth:R.bodyW-0.12, axis:'z', seg:12, uv:0.24};
+      B.arch('ashlar','base',o);
+      archSpandrel(B,'ashlar','base',{...o, ao:0.95, deckAt:under});
+      const zp = R.zTop + (i+1)*R.bayW;
+      if(i < R.bays-1)
+        B.wall('ashlar','base',{from:[R.x,zp-ring], to:[R.x,zp+ring],
+          y0:footing(zp), y1:under(zp-ring), y1b:under(zp+ring), thick:R.bodyW,
+          uv:1/9.6, uStart:zp-ring, ao:1, grad:0.2});
     }
-    const yFlight = t => lerp(landTop, gy, t);
-
-    /* THE PIER. Down to the ground, not to an assumed depth below the street—
-       the rock falls away here—and UP to the landing it carries. Stopped at
-       the springing it left the platform where the two flights meet hanging
-       three and a half meters over nothing.
-
-       A third of a meter deeper than the arch, so that the two do not present
-       coplanar faces down the sides of the arch: they did, and the whole west
-       haunch flickered between the two as the camera moved. */
-    const pierBase = Math.min(streetY-2.5, groundLevel(pierX,z0)-1.5);
-    B.box('ashlar','base',{x:pierX, z:z0, y:pierBase, sx:6.8,
-                           sy:(landTop-0.7)-pierBase, sz:depth+0.34,
-                           uv:1/9.6, ao:1, grad:0.2});
-
-    /* THE LANDING on top of the pier. The two flights meet here at a right
-       angle—the one climbing east over the great arch to the gate, and the
-       one descending south to the street—and without a platform between them
-       they simply abutted in mid-air. */
-    B.box('paving','base',{x:pierX, z:z0, y:landTop-0.7, sx:7.6, sy:0.7,
-                           sz:depth-1.0, uv:0.4, ao:1});
-    for(const sd of [-1,1])
-      B.box('ashlarFine','base',{x:pierX-3.4, z:z0+sd*(depth/2-1.4), y:landTop,
-                                 sx:0.8, sy:1.5, sz:depth/2-2.0, uv:0.4,
-                                 ao:0.95, skip:'B'});
-
-    /* The last flight, rising eastward over the arch from the pier to the gate.
-       The crown of the arch is still some six meters below the pavement, which
-       is why the arch carried a stair and not a landing. */
-    /* the haunches of the great arch, filled up to the underside of the flight
-       that climbs over it—a bare ring with a stair floating above it is the
-       cut-paper look the other arcades had */
-    archSpandrel(B,'ashlar','base',{x:archX, z:z0, y:springY, span, thick:rTh,
-      depth, axis:'x', seg:16, uv:0.2, ao:0.95,
-      deckAt: xx => yFlight(clamp((xx-xFoot)/(xHead-xFoot), 0, 1)) - 0.62});
-    for(let i=0;i<n1;i++){
-      const t=(i+0.5)/n1;
-      const x = lerp(xFoot, xHead, t), y = yFlight(t);
-      B.box('paving','base',{x, z:z0, y:y-0.62, sx:(span+4)/n1+0.6, sy:0.68,
-                             sz:depth-2.6, uv:0.4, ao:lerp(0.86,1,t), skip:'B'});
-    }
-    for(let i=0;i<n1;i++){                            // parapets, stepped
-      const t=(i+0.5)/n1;
-      const x = lerp(xFoot, xHead, t), y = yFlight(t);
-      for(const sd of [-1,1])
-        B.box('ashlarFine','base',{x, z:z0+sd*(depth/2-1.1), y:y-0.5,
-          sx:(span+5)/n1+0.6, sy:1.5, sz:1.0, uv:0.4, ao:0.95, skip:'B'});
-    }
-
-    /* THE STEPPED STREET: seven more bays carrying it southward from the pier
-       down to street level, some fifty meters of it.
-
-       Each arch's springing is derived FROM the line of the steps, minus the
-       rise of the ring and a little clearance. Interpolating the two
-       independently—which is what was here—gave them different gradients,
-       so the flight started above the arches and ended up passing through
-       them. Where the flight has come down too close to the paving for an arch
-       to fit beneath it, the bay is solid, which is what a viaduct does as it
-       meets the ground. */
-    /* The flight has to come down onto the pavement at the z it actually
-       ARRIVES at, which is fifty meters south of where it starts and where the
-       street stands at its own level. Taken from the street beside the arch it
-       ended half a story over the ground at its foot. */
-    const bays = 7, bayW = 7.0, run = bays*bayW;
-    const zTop = z0 + depth/2 - 0.5, footZ = zTop + run;
-    const stepTop = landTop, stepBot = streetLevelAt(footZ) + 0.55;
-    const yStepAt = t => lerp(stepTop, stepBot, t);
-    /* the underside of the treads at any point along the run: what every ring,
-       spandrel and solid bay beneath the flight is built up to */
-    const stepUnder = zz => yStepAt(clamp((zz-zTop)/run, 0, 1)) - 0.62;
-    const aSpan = bayW - 2.6, aTh = 1.3, aDep = 6.8;   // as deep as its own piers
-    const drop  = aSpan/2 + aTh + 1.0;   // rise + thickness + the treads' soffit
-    for(let i=0;i<bays;i++){
-      const bz = zTop + bayW*(i+0.5);
-      const t  = bayW*(i+0.5)/run;
-      const sy = yStepAt(t) - drop;
-      if(sy > streetY + 1.4){
-        B.arch('ashlar','base',{x:pierX, z:bz, y:sy, span:aSpan, thick:aTh,
-                                depth:aDep, axis:'z', seg:11, uv:0.24});
-        /* AND ITS SPANDREL, and piers that reach the treads. Seven bare rings
-           with a stair floating over them showed daylight through every haunch
-           from the west, which is the same fault the causeways had and the same
-           cure: a wall with holes in it, the fill following the ring. */
-        archSpandrel(B,'ashlar','base',{x:pierX, z:bz, y:sy, span:aSpan,
-                                thick:aTh, depth:aDep, axis:'z', seg:11,
-                                uv:0.24, ao:0.95, deckAt:stepUnder});
-        for(const sd of [-1,1])                  // the pier each side of it
-          B.box('ashlar','base',{x:pierX, z:bz+sd*bayW/2, y:streetY-2.5, sx:aDep,
-                                 sy:stepUnder(bz+sd*bayW/2)-streetY+2.5,
-                                 sz:bayW-aSpan, uv:1/9.6, ao:1, grad:0.2});
-      } else {
-        B.box('ashlar','base',{x:pierX, z:bz, y:streetY-2.5, sx:aDep,
-                               sy:stepUnder(bz)-streetY+2.5, sz:bayW+0.4,
-                               uv:1/9.6, ao:1, grad:0.2});
-      }
-    }
-    /* and the steps over them, carried all the way down to the paving */
-    const n2 = 44;
-    for(let i=0;i<n2;i++){
-      const t=(i+0.5)/n2;
-      const bz = lerp(zTop, footZ, t);
-      const y  = yStepAt(t);
-      B.box('paving','base',{x:pierX, z:bz, y:y-0.62, sx:6.4, sy:0.68,
-                             sz:run/n2+0.6, uv:0.45, ao:lerp(1,0.84,t), skip:'B'});
-    }
-    /* Parapets, stepped down with the flight. Run as two long level boxes they
-       read as a pair of poles hanging in the air over the stair. */
-    for(let i=0;i<n2;i++){
-      const t=(i+0.5)/n2;
-      const bz = lerp(zTop, footZ, t);
-      const y  = yStepAt(t);
-      for(const sd of [-1,1])
-        B.box('ashlarFine','base',{x:pierX+sd*3.5, z:bz, y:y-0.5, sx:0.7,
-          sy:1.5, sz:run/n2+0.6, uv:0.5, ao:0.95, skip:'B'});
-    }
+    const zs = R.zTop + R.bays*R.bayW - ring;
+    B.wall('ashlar','base',{from:[R.x,zs], to:[R.x,R.zFoot], y0:footing(R.zFoot),
+      y1:under(zs), y1b:under(R.zFoot), thick:R.bodyW, uv:1/9.6, uStart:zs,
+      ao:1, grad:0.2});
+    flight(B,'base',{from:[R.x,R.zFoot], to:[R.x,R.zTop], y0:R.street, y1:R.landing,
+                     w:R.bodyW-1.4, rail:R.rail, ends:[0,0]});
 
     /* the parapet block inscribed "to the place of trumpeting" */
     B.box('ashlarFine','base',{x:PLAT.SW[0]-2.9, z:PLAT.SW[1]-1.5, y:ESP+0.1,
@@ -2066,7 +2215,7 @@ function buildWilsonGate(B){
     B.box('ashlarFine','base',{x:xm, z, y:spring, sx:dep-1.0, sy:R-0.3,
       sz:2*R-0.6, uv:0.3, ao:0.96, skip:'TB'});
     /* a cornice at the head, and a moulded architrave over the lintel outside */
-    B.box('ashlarFine','roofs',{x:xm-0.5, z, y:head, sx:dep+1.0, sy:1.2,
+    B.box('ashlarFine','roofs',{as:'capping', x:xm-0.5, z, y:head, sx:dep+1.0, sy:1.2,
       sz:g.w+2*jamb+1.6, uv:0.3, ao:1, aoBot:0.6});
     B.box('ashlarFine','base',{x:oF+0.5, z, y:ESP+g.h-0.1, sx:1.3, sy:lint+0.5,
       sz:g.w+2*jamb*0.75, uv:0.3, ao:1});
@@ -2082,22 +2231,33 @@ function buildWilsonGate(B){
   });
 }
 
-/* ---- Barclay's and Warren's gates in the western wall ---------- */
+/* ---- Barclay's and Warren's gates in the western wall ----------
+     Each is an opening through the retaining wall (`WALL_OPENINGS`) and the
+     head of a passage that climbed inside it to the court, so what stands here
+     is the lining: a floor, two jambs, the lintel across them, and the dark a
+     few meters in. The landing outside belongs to the street (`STRIP`). */
 function buildWesternGates(B){
   for(const key of ['barclay','warren']){
-    const g=GATES[key];
-    const z = PLAT.SW[1] - g.at;
+    const g = GATES[key], z = PLAT.SW[1] - g.at, sill = g.sill, head = g.sill+g.h;
     B.part(key,{name:key==='barclay'?"Barclay's Gate":"Warren's Gate", key:'street',
-                at:[-4,-18,z]},()=>{
-      const gy = streetLevelAt(z);      // the pavement they open off
-      B.box('shadow','base',{x:PLAT.SW[0]-2.5, z, y:gy+1.0, sx:1.6, sy:g.h, sz:g.w,
-                             uv:0.4, ao:0.13});
-      /* the monolithic lintel—Barclay's is 7.5 m long and still in place */
-      B.box('ashlar','base',{x:PLAT.SW[0]-2.6, z, y:gy+1.0+g.h, sx:1.9, sy:1.65,
-                             sz:g.w+3.0, uv:1/9.6, ao:1});
+                at:[-4, head+1, z]},()=>{
+      /* the wall leans, and the jambs come out to its face and lean with it;
+         what lines the passage is coursed as the wall is */
+      const foot = wallFoot(PLAT.SW[0], z), face = y => PLAT.SW[0]-WALLS.thick/2+wallLean(y,foot);
+      const x0 = face(head), x1 = 4.4, xm = (x0+x1)/2, dx = x1-x0, [long, deep] = g.lintel;
+      B.box('paving','base',{x:xm-0.1, z, y:sill-0.5, sx:dx+0.2, sy:0.5, sz:g.w+0.8,
+                             uv:0.35, ao:0.8});
       for(const s of [-1,1])
-        B.box('ashlar','base',{x:PLAT.SW[0]-2.6, z:z+s*(g.w/2+0.8), y:gy+1.0,
-                               sx:1.9, sy:g.h, sz:1.6, uv:1/9.6, ao:1});
+        B.box('ashlar','base',{as:'jamb', x:xm, z:z+s*(g.w/2+0.34), y:sill, sx:dx, sy:g.h,
+                               sz:0.7, faces:-s, lean:[face(sill),x0], uv:1/7.2, ao:0.85, aoBot:0.7});
+      /* the lintel is one stone. Barclay's is 7.5 m long and 2.1 m high, and
+         still in place */
+      const front = face(head+deep/2)-0.01;
+      B.box('ashlar','base',{as:'monolith', x:(front+2.5)/2, z, y:head, sx:2.5-front, sy:deep, sz:long,
+                             front:'W', uv:1/(4*deep), ao:1, aoBot:0.5});
+      B.box('ashlarFine','base',{x:3.4, z, y:head, sx:2.0, sy:1, sz:g.w+0.8, uv:0.3, ao:0.5});
+      B.box('shadow','base',{x:x1+0.2, z, y:sill-0.1, sx:0.6, sy:g.h+0.4, sz:g.w+0.4,
+                             uv:0.4, ao:0.10});
     });
   }
 }
@@ -2116,10 +2276,10 @@ function buildWesternGates(B){
      the only physical evidence for the form, and it is an arch. */
 function buildShushanGate(B){
   B.part('shushan',{name:INFO.shushan.n, key:'shushan',
-                    at:[...(()=>{const p=precinctToWorld(500,AXIS_Z);
-                                 return [p[0]+10,cu(14),p[1]];})()]},()=>{
+                    at:[...(()=>{const p=precinctToWorld(500,SHUSHAN_Z);
+                                 return [p[0]+4,cu(14),p[1]];})()]},()=>{
     const g=GATES.shushan;
-    const p = precinctToWorld(500, AXIS_Z);
+    const p = precinctToWorld(500, SHUSHAN_Z);
     B.pushT(p[0],0,p[1]); B.pushRotY(PRECINCT_ROT);
     /* Local +X is outward, east. */
     const oF = WALLS.thick/2 + 0.4, iF = -WALLS.thick/2 - 0.6;
@@ -2129,13 +2289,16 @@ function buildShushanGate(B){
     const jamb = 3.6;                            // the flanking piers
     B.box('paving','base',{x:xm, z:0, y:ESP-0.5, sx:dep, sy:0.55, sz:g.w+1.2,
                            uv:0.5, ao:0.92});                      // threshold
-    /* the two piers flanking the passage, full height */
-    for(const sd of [-1,1])
-      B.box('ashlarFine','base',{x:xm, z:sd*(g.w/2+jamb/2), y:ESP, sx:dep,
+    /* the two piers flanking the passage, full height. They, the vault and the
+       lintel are broken where the doors stand: a stone that ran past them would
+       carry the sun outside into the shade within. */
+    const halves = [xm-dep/4, xm+dep/4];
+    for(const sd of [-1,1]) for(const x of halves)
+      B.box('ashlarFine','base',{x, z:sd*(g.w/2+jamb/2), y:ESP, sx:dep/2,
         sy:head-ESP, sz:jamb, uv:0.28, ao:1, grad:0.12});
     /* the barrel vault over the passage */
-    B.arch('ashlarFine','base',{x:xm, z:0, y:spring, span:g.w, thick:1.1,
-                                depth:dep, axis:'z', seg:20, uv:0.3});
+    for(const x of halves) B.arch('ashlarFine','base',{x, z:0, y:spring, span:g.w, thick:1.1,
+                                depth:dep/2, axis:'z', seg:20, uv:0.3});
     /* The spandrels, filled from the vault out to the piers in slices taken
        round the ring rather than up in equal heights: sliced by height the
        step left under the crown is wider than the ring is thick, and daylight
@@ -2160,82 +2323,87 @@ function buildShushanGate(B){
       B.box('ashlarFine','base',{x:oF+0.55, z:sd*(g.w/2+0.9), y:ESP, sx:1.5,
         sy:spring-ESP, sz:1.8, uv:0.3, ao:1});
     /* a cornice at the head, and no free-standing block anywhere */
-    B.box('ashlarFine','roofs',{x:xm+0.5, z:0, y:head, sx:dep+1.0, sy:1.2,
+    B.box('ashlarFine','roofs',{as:'capping', x:xm+0.5, z:0, y:head, sx:dep+1.0, sy:1.2,
       sz:g.w+2*jamb+1.6, uv:0.3, ao:1, aoBot:0.6});
-    /* the two leaves, thrown back flat against the jambs */
-    const lw = g.w*0.46;
-    for(const sd of [-1,1])
-      B.box('gold','base',{x:iF+0.6+lw/2, z:sd*(R-0.3), y:ESP+0.05, sx:lw,
-        sy:spring-0.5, sz:0.42, uv:0.7, ao:1});
+    /* THE LEAVES ARE SHUT. Middot 1:3 has the gates on the south and the west
+       used for going in and out, and of this one names only the going out of the
+       red heifer. They close under a lintel at the springing, and the head of
+       the arch over that is walled up, in slices that run a little into the vault. */
+    const lint = 1.1, top = spring-lint;
+    const tall = top-ESP-0.02;                  // cedar, banded: sheeted with metal they mirrored the court into the porch
+    for(const sd of [-1,1]){
+      B.box('cedar','base',{x:xm, z:sd*(R/2+0.05), y:ESP+0.05, sx:0.32, sy:tall, sz:R+0.06, uv:0.7, ao:1});
+      for(const t of [0.12,0.5,0.86])
+        B.box('bronze','base',{x:xm, z:sd*(R/2+0.12), y:ESP+tall*t, sx:0.38, sy:0.24, sz:R-0.3, uv:0.7, ao:1});
+    }
+    B.box('cedar','base',{x:xm, z:0, y:ESP+0.07, sx:0.5, sy:tall-0.05, sz:0.3, uv:0.7, ao:1});
+    for(const sd of [-1,1]) B.box('ashlarFine','base',{x:xm+sd*0.375, z:0, y:top, sx:0.75, sy:lint, sz:g.w+0.8, uv:0.3, ao:1});
+    for(let i=0;i<5;i++){
+      const h = R/5;
+      B.box('ashlarFine','base',{x:xm, z:0, y:spring+i*h, sx:0.9, sy:h,
+        sz:2*Math.sqrt(R*R-sq2(i*h))+0.3, uv:0.3, ao:1, skip:'TB'});
+    }
     B.pop(); B.pop();
   });
 }
 
-/* ---- THE CAUSEWAY TO THE MOUNT OF OLIVES ----------------------
-     Mishnah Parah 3:6: "A causeway was made from the Temple Mount to the
-     Mount of Olives, arches above arches, each arch directly above a pier,
-     as a protection against a grave in the depths"—so that the priest who
-     burned the red heifer could go out through this gate without passing over
-     a burial. The doubled arcade is the point of it, not decoration. */
-function buildOlivetCauseway(B){
-  B.part('causeway',{name:'The causeway to the Mount of Olives', key:'causeway',
-                     at:[...(()=>{const p=precinctToWorld(500,AXIS_Z);
-                                  return [p[0]+120, 6, p[1]];})()]},()=>{
-    const p = precinctToWorld(500, AXIS_Z);
-    B.pushT(p[0],0,p[1]); B.pushRotY(PRECINCT_ROT);
-    const deck = CAUSEWAY.deck, w = CAUSEWAY.w;
-    const span = 11.0, pierW = 4.4, bay = span + pierW;
-    const upSpring = deck - (span/2 + 1.6);       // the upper tier
-    const loSpring = upSpring - (span/2 + 5.2);   // the lower tier
-    /* IT RUNS TO THE GROUND. Parah 3:6 has it going from the Mount to the Mount
-       of Olives, and the priest with the heifer walked out along it—so it has
-       to arrive somewhere. It used to stop after twelve bays, or as soon as the
-       hill rose within two meters of the upper springing, whichever came first,
-       and end in mid-air over the Kidron's eastern slope. Now it carries on
-       until the hill has risen to the roadway itself, and where there is no
-       longer room for a ring beneath the road the bay is built SOLID—which is
-       what a viaduct does as it meets the ground, and what Robinson's does at
-       the other end of the Mount.
-
-       Each pier takes its own footing from the ground under ITSELF. Taken from
-       the ground under the arch beside it, every pier on a slope was founded at
-       the wrong level. */
-    const roadU = CAUSEWAY.roadU;                 // the underside of the roadway
-    const gAt = xx => groundLevel(p[0] + xx*CAUSEWAY.dx, p[1] + xx*CAUSEWAY.dz);
-    let x = WALLS.thick/2 + 2.0 + span/2, bays = 0, far = x;
-    while(bays < 40){
-      const g = gAt(x);
-      if(g > roadU - 1.0) break;                  // the hill has met the road
-      if(g < upSpring - 2.0){
-        /* upper arch, and the lower arch directly beneath the same pier line */
-        B.arch('ashlar','city',{x, z:0, y:upSpring, span, thick:1.4, depth:w,
-                                axis:'x', seg:12, uv:0.24});
-        archSpandrel(B,'ashlar','city',{x, z:0, y:upSpring, span, thick:1.4,
-                                        depth:w, axis:'x', seg:12,
-                                        deckY:roadU, uv:0.24, ao:0.95});
-        if(g < loSpring - 2.0){
-          B.arch('ashlar','city',{x, z:0, y:loSpring, span, thick:1.4, depth:w,
-                                  axis:'x', seg:12, uv:0.24});
-          archSpandrel(B,'ashlar','city',{x, z:0, y:loSpring, span, thick:1.4,
-                                          depth:w, axis:'x', seg:12,
-                                          deckY:upSpring, uv:0.24, ao:0.92});
-        }
-      } else {
-        B.box('ashlar','city',{x, z:0, y:g-1.6, sx:span+1.2, sy:roadU-(g-1.6),
-                               sz:w, uv:0.24, ao:0.9, grad:0.2});
-      }
-      const px = x + bay/2, gp = gAt(px);
-      B.box('ashlar','city',{x:px, z:0, y:gp-1.6, sx:pierW, sy:roadU-(gp-1.6),
-                             sz:w, uv:0.24, ao:0.88, grad:0.22});
-      far = x + bay/2 + pierW/2;
-      x += bay; bays++;
+/* ---- THE STAIR AT THE EASTERN GATE ----------------------------
+     Built as the stair at the other end of the platform was, over Robinson's
+     Arch: one row of seven vaults, rising to the gate. They are
+     wider here, nine meters from pier to pier, since the stair is higher. The
+     second is before the southern half of the gate, where an arch was seen. No
+     bridge goes on from here over the Kidron: nothing of one is known. */
+function buildEasternStair(B){
+  const S = EAST_STAIR, L = S.line, cx = (S.x0+S.x1)/2, W = S.x1-S.x0, ring = S.ring;
+  B.part('eastStair',{name:INFO.eastStair.n, key:'eastStair',
+                      at:[S.p[0]+6, -5, S.p[1]+28]},()=>{
+    B.pushT(S.p[0],0,S.p[1]); B.pushRotY(PRECINCT_ROT);
+    const ground = u => [3, cx, S.x1].map(x =>
+      groundLevel(S.p[0]+U_EAST[0]*x+V_SOUTH[0]*u, S.p[1]+U_EAST[1]*x+V_SOUTH[1]*u));
+    const lo = (...us) => Math.min(...us.flatMap(ground)), hi = (...us) => Math.max(...us.flatMap(ground));
+    const flat = u => { for(let i=0;i+1<L.length;i+=2) if(u >= L[i][0]-1e-6 && u <= L[i+1][0]+1e-6) return true;
+                        return false; };
+    /* the top of the masonry: the floors of the landings lie on it, and the treads */
+    const under = u => eastStairAt(u) - (flat(u) ? 0.45 : 0.14);
+    const solid = (a, b, y0) => {                             // a length of it up to the steps, broken where the slope changes
+      const q = [a, ...L.map(l=>l[0]).filter(v=>v>a+0.3 && v<b-0.3), b], e = 1e-3;
+      for(let i=1;i<q.length;i++)
+        B.wall('ashlar','base',{from:[cx,q[i-1]], to:[cx,q[i]], y0, y1:under(q[i-1]+e), y1b:under(q[i]-e),
+          thick:W, uv:1/9.6, uStart:q[i-1], ao:1, grad:0.2});
+    };
+    /* ONE ROW OF VAULTS, each hung from the line of the steps as high as they
+       allow, on piers that go down to the ground, for as long as there is room
+       for one. Below the last the stair is solid. */
+    const r = S.bay/2, span = S.bay-2*ring, start = -S.half+1.2;
+    solid(-S.half, start+ring, lo(-S.half, start)-1.5);
+    let u = start;
+    for(; u+S.bay < S.end; u+=S.bay){
+      const m = u+r;
+      let y = Infinity;
+      for(let t=-r;t<=r;t+=0.1) y = Math.min(y, under(m+t) - Math.sqrt(Math.max(0, r*r-t*t)));
+      y -= 0.12;
+      if(y < hi(m)+0.4) break;
+      if(u > start) solid(u-ring, u+ring, lo(u)-1.5);
+      const o = {x:cx, z:m, y, span, thick:ring, depth:W-0.14, axis:'z', seg:18, uv:0.24};
+      B.arch('ashlar','base',o);
+      archSpandrel(B,'ashlar','base',{...o, ao:0.95, deckAt:under});
     }
-    /* the roadway, and a low parapet each side */
-    B.box('paving','city',{x:far/2, z:0, y:deck-0.8, sx:far+4, sy:0.8, sz:w,
-                           uv:0.16, ao:1});
-    for(const sd of [-1,1])
-      B.box('ashlarFine','city',{x:far/2, z:sd*(w/2-0.4), y:deck, sx:far+4,
-                                 sy:0.95, sz:0.8, uv:0.4, ao:0.95});
+    solid(u-ring, S.end, lo(u, S.end)-1.5);
+
+    /* the floors, the flights, and a parapet on the open side */
+    const xr = S.x1-0.1-S.rail/2, xi = S.x0+0.4, w = xr-S.rail/2-xi;
+    for(let i=0;i+1<L.length;i+=2){
+      const [a,y] = L[i], b = L[i+1][0], [f,yf] = L[i+2];
+      B.box('paving','base',{x:(xi+xr)/2-0.1, z:(a+b)/2, y:y-0.5, sx:xr-xi+0.2, sy:0.5, sz:b-a, uv:0.4, ao:1});
+      B.wall('ashlarFine','base',{from:[xr,a+(i?0:S.rail+0.1)], to:[xr,b], y0:y-0.7, y1:y+1.1, thick:S.rail, uv:0.4, ao:1});
+      flight(B,'base',{from:[xi+w/2,f], to:[xi+w/2,b], y0:yf, y1:y, n:S.risers, w, rail:S.rail, sides:[1], foot:0.7});
+    }
+    const zs = -(S.half-0.1-S.rail/2);
+    B.wall('ashlarFine','base',{from:[xi,zs], to:[xr+S.rail/2,zs], y0:ESP-0.7, y1:ESP+1.1, thick:S.rail, uv:0.4, ao:1});
+    /* and a paved place at the foot, from which the road goes down to the Kidron */
+    const e = S.end+S.apron, zm = (S.end+e)/2;
+    B.box('paving','base',{x:cx, z:zm, y:S.foot-0.5, sx:W, sy:0.5, sz:S.apron, uv:0.3, ao:1});
+    B.box('ashlar','base',{x:cx, z:zm, y:lo(S.end,e)-1.5, sx:W-0.1, sy:S.foot-0.5-lo(S.end,e)+1.5, sz:S.apron-0.1, uv:1/9.6, ao:0.9, skip:'T'});
     B.pop(); B.pop();
   });
 }

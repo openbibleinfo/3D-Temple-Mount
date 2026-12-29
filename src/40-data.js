@@ -80,26 +80,37 @@ const SQ_NW = [ SQ_NE[0] - U_EAST[0]*SQ_SIDE,     SQ_NE[1] - U_EAST[1]*SQ_SIDE  
 const SQ_SW = [ SQ_NW[0] + V_SOUTH[0]*SQ_SIDE,    SQ_NW[1] + V_SOUTH[1]*SQ_SIDE    ];
 const SQ_SE = [ SQ_NE[0] + V_SOUTH[0]*SQ_SIDE,    SQ_NE[1] + V_SOUTH[1]*SQ_SIDE    ];
 
+/* precinct-local cubits → world [x,z] */
+function precinctToWorld(xc,zc){
+  const X=cu(xc), Z=cu(zc);
+  return [ SQ_NW[0] + U_EAST[0]*X + V_SOUTH[0]*Z,
+           SQ_NW[1] + U_EAST[1]*X + V_SOUTH[1]*Z ];
+}
+
 /* ------------------------------------------------------------------ *
  *  3. WHERE THE COURTS SIT INSIDE THAT SQUARE
  *  Middot 2:1 gives no coordinates, only a rank order of the open
  *  margins: "the largest space was to the south, the second largest to
  *  the east, the third to the north, and the smallest to the west."
- *  These four margins satisfy that order and place the Holy of Holies
- *  over es-Sakhra, the rock now under the Dome of the Rock—Ritmeyer's
- *  identification, and the mainstream one. See ALT_SITINGS below.
+ *  The figures are Ritmeyer's (The Quest, p. 242, as quoted by Messner,
+ *  Hakirah 10, n. 27): 250 cubits south, 213 east, 115 north, 100 west, each
+ *  from the Azarah's wall to the square's. So the Court of the Women stands
+ *  IN the eastern margin, and 78 cubits of it are left beyond that court.
+ *  They put the center of the Holy of Holies about 1 m from the center of the Dome
+ *  of the Rock, with this model's walls laid over the surveyed ones.
  *  All values are cubits in the precinct's local frame.
  * ------------------------------------------------------------------ */
-const MARGIN_W = 62;    // smallest
-const MARGIN_N = 95;    // third
-const MARGIN_E = 500 - MARGIN_W - 187 - 135;   // 116—second largest
-const MARGIN_S = 500 - MARGIN_N - 135;         // 270—largest
+const MARGIN_W = 100;                          // smallest
+const MARGIN_N = 115;                          // third
+const MARGIN_E = 500 - MARGIN_W - 187;         // 213—second largest
+const MARGIN_S = 500 - MARGIN_N - 135;         // 250—largest
 
 /* the Azarah (courtyard), 187 x 135 cubits—Middot 5:1 */
 const AZ = { x0:MARGIN_W, x1:MARGIN_W+187, z0:MARGIN_N, z1:MARGIN_N+135 };
 /* the Court of the Women, 135 x 135—Middot 2:5 */
 const CW = { x0:AZ.x1, x1:AZ.x1+135, z0:AZ.z0, z1:AZ.z1 };
-const AXIS_Z = (AZ.z0+AZ.z1)/2;          // 162.5c—the Temple's east-west axis
+const AXIS_Z = (AZ.z0+AZ.z1)/2;          // 182.5c—the Temple's east-west axis
+const SHUSHAN_Z = AXIS_Z - 88/CUBIT;      // the eastern gate, at the Golden Gate
 
 /* Middot 5:1, reading east to west across the 187 cubits */
 const EW = {
@@ -127,7 +138,7 @@ const HOUSE = (()=> {
     outerW    : seg(5),
   };
 })();
-const HOH_X = (HOUSE.debir.e + HOUSE.debir.w)/2;      // 100c—over es-Sakhra
+const HOH_X = (HOUSE.debir.e + HOUSE.debir.w)/2;      // 138c—over es-Sakhra
 
 /* Middot 4:7 north to south: a 70-cubit body, with the porch throwing
    out 15-cubit "shoulders" each side to make a 100-cubit facade—
@@ -161,6 +172,9 @@ LEV.house     = LEV.priests + cu(6);        // 12 steps / the 6-cubit foundation
    cubits, so the hundred is measured from the Court of the Priests and not
    from the Sanctuary floor: 8.4 + 52.5 = 60.9 m above the esplanade. */
 LEV.houseTop  = LEV.priests + cu(HOUSE_H);
+/* Cut open, the house loses its south half down to here: over the floors, and
+   over the rock that comes through one of them. */
+const CUT_FLOOR = LEV.house + 0.13;
 
 /* ------------------------------------------------------------------ *
  *  5. THE ALTAR—Middot 3:1. Josephus (War 5.225) says 50 x 50 x 15
@@ -209,6 +223,7 @@ const PORTICO = { depth:cu(30), colH:cu(25), colD:1.6, spacing:4.4, roofT:1.9 };
  *  the 280 m wall yields about 6.6 m centers, which is what this model uses.
  * ------------------------------------------------------------------ */
 const STOA = {
+  inset:3.0,                           // from the face of the southern wall
   aisleS:9.9, nave:14.8, aisleN:9.9,   // 34.6 m overall, ≈ Josephus' 105 ft
   colH:15.24, colD:1.5,                // 50 ft; "three men might fathom it round"
   perRow:40, rows:4, total:162,
@@ -223,8 +238,19 @@ const STOA = {
  *  approximate.
  * ------------------------------------------------------------------ */
 const GATES = {
-  robinson : { wall:'W', from:'SW', at: 12,  span:12.9, note:'stair on an arch' },
-  barclay  : { wall:'W', from:'SW', at: 80,  w:5.6, h:8.8, note:'lintelled, into a tunnel' },
+  /* The stump of the arch BEGINS 39 feet from the southwest corner and is 50
+     feet wide (Warren and Conder, The Survey of Western Palestine: Jerusalem,
+     1884, p. 175), so its center stands 19.5 m from it, and the gate at the
+     head of the stair opens on the nave of the Royal Stoa. The gate's width is
+     worked out from the fragments of it found lying on the street below. */
+  robinson : { wall:'W', from:'SW', at:19.5, span:12.9, w:5.0, h:8.4,
+               note:'stair on an arch' },
+  /* Lintelled, with a passage behind it. The underside of the lintel is at
+     2,398'5" and the sill, too broken to be certain of, 32 feet below it
+     (Warren and Conder 1884, pp. 188-189), which is `STREET.upper` above the
+     pavement. The passage inside is 18'8" wide. */
+  barclay  : { wall:'W', from:'SW', at: 80,  w:5.7, h:9.8, sill:-16.4, lintel:[7.5,2.08],
+               note:'lintelled, into a tunnel' },
   /* THE PRINCIPAL WESTERN ENTRANCE, and the counterpart of the Shushan Gate in
      the east: the road from the Upper City crossed the Tyropoeon on the viaduct
      and arrived LEVEL with the esplanade, so it opened straight into the outer
@@ -235,19 +261,67 @@ const GATES = {
      7.8–9.3 m. So: lintelled, sixteen cubits each way, with a relieving arch
      over the lintel, which is what a span that wide needs and what keeps a
      two-hundred-ton stone from being asked to work in bending. */
-  wilson   : { wall:'W', from:'SW', at:150,  span:13.0, w:cu(16), h:cu(16),
+  /* Warren measured the arch at 600 feet from the southwest angle, 182.9 m
+     (Underground Jerusalem, p. 369); the Gate of the Chain above it is at 182. */
+  wilson   : { wall:'W', from:'SW', at:182,  span:12.8, w:cu(16), h:cu(16),
                note:'the causeway from the Upper City' },
-  warren   : { wall:'W', from:'SW', at:190,  w:5.0, h:7.0, note:'tunnel gate' },
-  double   : { wall:'S', from:'SW', at: 84,  w:12.6, h:8.6, note:'the western Huldah passage' },
-  triple   : { wall:'S', from:'SW', at:170,  w:15.4, h:8.6, note:'the eastern Huldah passage' },
+  /* 26 feet south of the Ablution Gate (Warren, PEFQS 1880, p. 30), and some
+     fifty meters beyond Wilson's Arch in the tunnel excavations. */
+  /* The pavement in front of it is at 726.7 m, three meters above the street
+     that was found 8-13 m to the west. */
+  warren   : { wall:'W', from:'SW', at:234,  w:5.0, h:7.0, sill:-10.9, lintel:[6.8,1.65], note:'tunnel gate' },
+  /* THE HULDAH GATES. The survey gives two distances along a wall 922 feet long:
+     the Double Gate "is 330 feet from the south-west angle", and "the older
+     portion" of the Triple Gate "300 feet from the south-east angle" (Warren and
+     Conder 1884, p. 158). Both are to the NEAR SIDE. The tower that hides most of
+     the Double Gate ends 114.2 m from the southwest corner in the air
+     photographs, "about 6 feet" of the gate show beyond it (p. 166), and it is
+     42 feet wide, which centers it at 109; and the Triple Gate that Baruch and
+     Reich planned ('Atiqot 85, 2016, Plan 3) is centered 93.4 m from the
+     southeast corner. Read as centers the two figures would leave 75 m between
+     the openings, where there are 63. */
+  double   : { wall:'S', from:'SW', at:109,   w:12.8, h:8.6, bays:2, note:'the western Huldah passage' },
+  triple   : { wall:'S', from:'SW', at:186.5, w:15.5, h:8.6, bays:3, note:'the eastern Huldah passage' },
   /* The eastern gate is arched: `h` is the height to the crown, so it springs
      at h - w/2. James Fleming found the voussoirs of an earlier arched gate
      directly beneath the present Golden Gate in 1969, which is the only
      physical evidence for its form. Forty cubits of clear height, which stood
      here before, is more than the wall carries above the pavement. */
-  shushan  : { wall:'E', from:'NE', at:215.2, w:cu(20), h:cu(22), arch:true,
-               note:'on the Sanctuary axis' },
+  /* It stands where the Golden Gate is, 88 m north of the Sanctuary's axis: that is
+     where the arch was found, and the two old gateposts (Ritmeyer). */
+  shushan  : { wall:'E', from:'NE', at:SQ_N_OFF+cu(SHUSHAN_Z), w:cu(20), h:cu(22), arch:true,
+               note:'at the Golden Gate' },
   tadi     : { wall:'N', from:'NW', at:200,  w:cu(10), h:cu(20), note:'Middot 1:3, unused' },
+};
+
+/* ------------------------------------------------------------------ *
+ *  8a. THE STREET UNDER THE WESTERN WALL. It is not level: it climbs nine
+ *  meters from the southwest corner to Warren's Gate, and these are the places
+ *  where its height is known, in meters north of the corner and meters below an
+ *  esplanade that lies at 2,420 feet or 737.6 m.
+ *
+ *    under Robinson's Arch   2,345 feet, and 8 feet higher at Barclay's Gate
+ *                            (Warren and Conder 1884, p. 178)
+ *    at Wilson's Arch        "presumed", c. 722 m (Onn, Weksler-Bdolah and
+ *                            Bar-Nathan, Hadashot Arkheologiyot 123, 2011)
+ *    west of Warren's Gate   723.5-724 m (Onn and others, Hadashot
+ *                            Arkheologiyot 129, 2017)
+ *
+ *  South of the corner and north of Warren's Gate the slope is only carried on.
+ *  Nowhere does it reach one in twenty, and the stretch that has been cleared
+ *  is a plain sloping pavement; the steps are at the gates.
+ *
+ *  It stopped ten feet short of the wall. In between stood a row of small shops,
+ *  2.0 by 2.4 m inside, and over their roofs a narrow upper street ran to
+ *  Barclay's Gate, whose sill is about 13 feet above the pavement (Ritmeyer and
+ *  Ritmeyer, BAR 15:6, 1989; Hagbi and Uziel, Hadashot Arkheologiyot 127, 2015).
+ * ------------------------------------------------------------------ */
+const STREET = {
+  levels:[[-75,-25.8],[0,-23.1],[19.5,-22.86],[80,-20.42],[182,-15.6],[234,-13.85],[478,-5.2]],
+  wall:-2.15,                 // the face of the retaining wall down here
+  east:-5.2, west:-14.8,      // the curbs, on the world's x
+  upper:4.0,                  // 13 feet, from the pavement to the upper street
+  shop:{ deep:2.0, wide:2.4, wall:0.8, door:1.3, h:2.2 },
 };
 
 /* ------------------------------------------------------------------ *
@@ -272,33 +346,22 @@ const POOLS = {
   israel:    { w:109.7,d:38.4, depth:26,  freeboard:1.8 },
 };
 
-/* the monumental staircase before the Double Gate: 30 steps, 65.5 m
-   wide, alternating deep and shallow treads, which forced a slow
-   ascent (B. Mazar's excavation, 1968–78) */
-const SOUTH_STAIR = { w:65.5, n:30, rise:0.22, treadA:0.90, treadB:0.35,
-  /* MAZAR'S 65.5 m IS THE STRETCH THAT WAS EXCAVATED, centered on the Double
-     Gate. It is not the whole approach: Baruch and Reich call what their three
-     vaulted rooms carried "the monumental staircase leading up to the Temple
-     Mount" at the TRIPLE Gate.
+/* The monumental staircase before the Double Gate: 30 steps, 65.5 m wide,
+   deep and shallow treads by turns, which forced a slow ascent (B. Mazar's
+   excavation, 1968-78). It is centered on the gate, and it is not the whole
+   approach: Baruch and Reich restore a second, narrower one before the Triple
+   Gate, on the vaulted rooms cut in the rock there. `SOUTH` in 50-build-mount
+   sets the rest out from this one. */
+const SOUTH_STAIR = { w:65.5, n:30, rise:0.22, treadA:0.90, treadB:0.35 };
 
-     But carrying THIS flight east to meet that ran it into the miqweh and the
-     rooms beside it, which is not how Ritmeyer resolves it. His great flight
-     climbs to a terrace running along most of the southern edge and keeps its
-     excavated width; the Triple Gate then has a staircase of its OWN running
-     south off its landing, and that is the flight the three vaulted rooms
-     carry, 7.2-7.5 m south of the gate, exactly where they were found. So this
-     one is left at the width it was dug at, and the eastern gate gets its own
-     way down (`buildSouthernApproach`), with the ramp beyond that. `east` carries
-     this flight far enough east to MEET the buildings on the plaza rather than
-     stopping in open ground short of them. */
-  east:6 };
-SOUTH_STAIR.wTot = SOUTH_STAIR.w + SOUTH_STAIR.east;
-SOUTH_STAIR.cx   = GATES.double.at + SOUTH_STAIR.east/2;
+/* How far inside the southern wall both passages came out on the esplanade: the
+   masonry of each changes at 190-192 feet (Warren and Conder 1884, pp. 164, 167). */
+const HULDAH_RUN = 58;
 
 /* ------------------------------------------------------------------ *
  *  9. RETAINING WALLS. Courses of about 1.0–1.2 m; the largest stone
  *  known in the western wall is 13.6 m long. Heights above the
- *  contemporary street: ~32 m at Robinson's Arch, the greatest drop at
+ *  contemporary street: 23 m at Robinson's Arch, the greatest drop at
  *  the southeast corner where Josephus (Ant. 15.412) says a man could
  *  not bear to look down.
  * ------------------------------------------------------------------ */
@@ -552,9 +615,18 @@ const INFO = {
     d:`The strip between the soreg and the wall of the inner courts, ten cubits broad,
        with twelve steps at its inner edge rising six cubits to the gates.
        <p>Josephus counts the ascent differently: fourteen steps up to the terrace and
-       five more to the gates.</p>`,
-    t:[['Breadth','10 cubits = 5.25 m'],['Steps','12, each ½ cubit rise and tread']],
-    s:'Mishnah Middot 2:3; cf. Josephus, War 5.195–198.'
+       five more to the gates.</p>
+       <p>Each gate stands in a tower with a room above it. The Mishnah puts an upper
+       room over one of the northern gates, the Gate of the Spark, where priests kept
+       watch above and Levites below. Josephus gives every gate rooms built like towers,
+       more than forty cubits high.</p>
+       <p>Neither says how anyone climbed to them. In the model a walk runs along the top
+       of the courts' walls behind a parapet and passes through each room by a door at
+       either end, and four stone stairs lead up to it from inside the courts.</p>`,
+    t:[['Breadth','10 cubits = 5.25 m'],['Steps','12, each ½ cubit rise and tread'],
+       ['Side gates','10 × 20 cubits'],
+       ['Gate towers, as modeled','41–53 cubits above the esplanade']],
+    s:'Mishnah Middot 1:5, 2:3; Tamid 1:1. Josephus, War 5.195–203.'
   },
 
   women:{
@@ -572,10 +644,16 @@ const INFO = {
        were kept there, and calls it the Chamber of the House of Oils.</p>
        <p>Middot explicitly describes the four corner enclosures as unroofed and cites
        Ezekiel 46:21–22 in support of that description.</p>
+       <p>The Mishnah does not give the gallery's height or say how the women reached it.
+       The model carries it on columns along the north and south walls, in four lengths,
+       each with a wooden stair. The stone stairs in the two eastern chambers are
+       also a restoration: they climb to the walk along the wall, which leads to the rooms
+       over the gates.</p>
        <p>Thirteen chests shaped like trumpets stood here for offerings—the setting of
        the widow's two mites.</p>`,
     t:[['Court','135 × 135 cubits = 70.9 m square'],['Each corner chamber','40 cubits square'],
        ['Roofs','none—Middot 2:5, expressly'],
+       ['Gallery, as modeled','14 cubits up, 5 deep'],
        ['Floor level','+6 cubits above the esplanade']],
     s:'Mishnah Middot 2:5, citing Ezekiel 46:21–22; Shekalim 6:5; Sukkah 5:2. '+
       'Mark 12:41–44; Luke 2:36–38.'
@@ -591,10 +669,14 @@ const INFO = {
        "far exceeded them in value." Mishnah sources associate this gate with the
        purification rites after childbirth and after recovery from leprosy. The Nicanor Gate is one proposed
        identification for Acts' "gate called Beautiful"; an outer eastern gate is
-       another.</p>`,
+       another.</p>
+       <p>The doors in the model are lower than the forty cubits Josephus gives, because a
+       room stands over the gateway. The Mishnah makes the doorways of the Temple twenty
+       cubits high, the porch's excepted.</p>`,
     t:[['Steps','15, semicircular'],['Rise','7½ cubits ≈ 3.94 m'],
-       ['Height (Josephus)','50 cubits, doors of 40']],
-    s:'Mishnah Middot 2:5–6; Josephus, War 5.201–204; Acts 3:2; Luke 2:22.'
+       ['Height (Josephus)','50 cubits, doors of 40'],
+       ['Height, as modeled','47 cubits above the Court of the Women, doors of 23']],
+    s:'Mishnah Middot 2:3, 2:5–6; Josephus, War 5.201–204; Acts 3:2; Luke 2:22.'
   },
 
   israel:{
@@ -602,7 +684,9 @@ const INFO = {
     d:`A narrow terrace inside the courtyard gate where Israelite men stood to watch the
        service and to lay hands on their offerings. It is separated from the priests'
        area by a low platform of three steps, on which the Levites stood with their
-       instruments and from which the priests pronounced the blessing.`,
+       instruments and from which the priests pronounced the blessing.
+       <p>The stone stairs at its two ends are a restoration. They climb to the walk along
+       the wall, which leads to the rooms over the gates.</p>`,
     t:[['Size','135 × 11 cubits'],['Below the priests by','2½ cubits']],
     s:'Mishnah Middot 2:6; Sotah 7:6.'
   },
@@ -654,7 +738,7 @@ const INFO = {
        and that it cannot be excluded from any place." Five oak beams were set in the
        wall above it, one over another, each longer than the one below.
        <p>Across the eleven-cubit depth of the porch stood the gold-plated doors of the
-       Holy Place. Josephus places the <em>Babylonian veil</em> before those doors rather
+       Holy Place, in a wall that was itself covered with gold. Josephus places the <em>Babylonian veil</em> before those doors rather
        than across the outer porch opening.</p>
        <p>Over the doorway hung a <b>vine of gold</b>, trained on poles, to which
        worshipers added a leaf, a berry or a whole cluster, until the mass of it had to
@@ -701,14 +785,19 @@ const INFO = {
        Ark stood here. In Herod's it was empty: Josephus, a priest, writes that it
        contained "nothing at all. It was inaccessible, and inviolable, and not to be seen
        by any."
-       <p>Rabbinic sources place the <em>even shetiyyah</em>, or foundation stone, in this
-       room. Under Ritmeyer's proposed location of the Sanctuary, it corresponds to
-       es-Sakhra, the rock beneath the Dome of the Rock.
-       The tearing of this veil "from the top to the bottom" is what all three synoptic
+       <p>The Mishnah has a stone in this room, the <em>even shetiyyah</em> or foundation
+       stone, "three fingers above the ground." Under Ritmeyer's proposed location of the
+       Sanctuary it corresponds to es-Sakhra, the rock beneath the Dome of the Rock, and
+       the top of a rock is shown coming through the floor.</p>
+       <p>The levels do not agree. The crest of es-Sakhra was surveyed at 2,440 feet, which
+       is 5.7 m above the pavement of the outer court here. The Mishnah's steps bring this
+       floor to 11.6 m, about six meters higher. The model follows the Mishnah.</p>
+       <p>The tearing of this veil "from the top to the bottom" is what all three synoptic
        Gospels report at the moment of the crucifixion.</p>`,
     t:[['Interior','20 × 20 cubits'],['Entered','once a year, by one man'],
-       ['Contents','none']],
-    s:'Josephus, War 5.219; Mishnah Middot 4:7; Yoma 5:1; Mark 15:38.'
+       ['Contents','none but the stone']],
+    s:'Josephus, War 5.219; Mishnah Middot 4:7; Yoma 5:1–2; Mark 15:38; Warren and Conder, '+
+      'Survey of Western Palestine: Jerusalem (1884).'
   },
 
   antonia:{
@@ -716,6 +805,9 @@ const INFO = {
     d:`Josephus places Herod's fortress, named for Mark Antony, on a scarped rock fifty
        cubits high at the junction of the northern and western porticoes. He gives the
        structure on the rock a height of forty cubits.
+       <p>On the north, he says, the fortress was parted from the hill of Bezetha by a deep
+       ditch, dug on purpose. The line, breadth, and depth of the ditch shown are inferred,
+       and the fifty cubits are measured from the valley on the west.</p>
        <p>Ritmeyer interprets beam sockets in the rockscarp at the northwestern corner of
        the Mount as remains of the northern portico. On that interpretation, the
        fortress's southern front also served as the rear wall of part of the portico.</p>
@@ -735,24 +827,32 @@ const INFO = {
        ['Structure on the rock','40 cubits ≈ 21 m'],
        ['Three towers','50 cubits ≈ 26 m'],
        ['Southeast tower','70 cubits ≈ 37 m']],
-    s:'Josephus, War 5.238–247, 2.224; Acts 21:31–40. The roof-beam sockets in the rockscarp: Ritmeyer.'
+    s:'Josephus, War 5.149, 5.238–247, 2.224; Acts 21:31–40. The roof-beam sockets in the rockscarp: Ritmeyer.'
   },
 
   robinson:{
     n:"Robinson's Arch", k:'A monumental stair on an arch',
     d:`Excavation identifies this as the springing of a great arch carrying a staircase
        rather than a bridge across the valley. The staircase rose from the paved street
-       in the Tyropoeon valley, turned, and
-       climbed on a series of diminishing arches to a gate high in the western wall that
-       opened into the Royal Stoa.
-       <p>The stump of the arch still projects from the wall 12 m north of the southwest
-       corner. Beneath it the excavators found the Herodian street, a row of shops built
-       into the vaults, and heaped on the paving the stones the Romans threw down in
-       <span class="sc">AD</span> 70—including the corner block inscribed "to the place of trumpeting", from
+       in the Tyropoeon valley on a row of vaults, each higher than the last, turned east
+       over a massive pier, and climbed the back of the arch to a gate high in the western
+       wall that opened into the nave of the Royal Stoa.
+       <p>The stump of the arch still projects from the wall. It begins 12 m north of the
+       southwest corner and is 15 m wide. Across the street stands the pier that took its
+       other side, with four small shops in its base; behind the pier was a large
+       building, and south of that the footings of six more piers over a distance of 35 m.
+       The width of the southern flight is an assumption. Eilat Mazar, publishing the same
+       vaults in 2020, reads them as a staircase with flights in four directions.</p>
+       <p>Heaped on the paving beneath were the stones the Romans threw down in
+       <span class="sc">AD</span> 70, among them steps and rounded handrails from the stair
+       and the corner block inscribed "to the place of trumpeting", from
        the parapet where a priest sounded the shofar to mark the Sabbath.</p>`,
-    t:[['Span','≈ 13 m'],['North of the corner','12 m'],
-       ['Height above the street','≈ 17 m at the springing']],
-    s:'B. Mazar 1968–78; Josephus, War 4.582 (the trumpeting place); Ant. 15.410.'
+    t:[['Width','15.2 m (50 ft)'],['Span','12.7 m at the street'],
+       ['From the corner','12 m to its edge, 19.5 m to its center'],
+       ['Springing','12.8 m above the street'],
+       ['Pier','15.7 × 3.7 m, with four shops'],
+       ['Gate at its head','≈ 5 m wide']],
+    s:'Warren and Conder, The Survey of Western Palestine: Jerusalem (1884) 175–176; B. Mazar 1968–78; E. Mazar, Over the Crossroads of Time (2020); Josephus, War 4.582 (the trumpeting place); Ant. 15.410.'
   },
 
   wilson:{
@@ -761,71 +861,104 @@ const INFO = {
        the Tyropoeon valley from the Upper City to a gate level with the esplanade. The
        route connected the western hill, where priestly aristocratic residences have
        been identified, with the Temple Mount.
-       <p>The arch itself, about 13 m across, still stands, buried under later building
-       and now enclosed within the Western Wall tunnels.</p>`,
-    t:[['Span','≈ 13 m'],['Carried','a street and an aqueduct']],
+       <p>The arch itself, about 13 m across and 15 m wide, still stands, buried under later
+       building and now enclosed within the Western Wall tunnels.</p>`,
+    t:[['Span','12.8 m'],['Width','14.8 m'],['Carried','a street and an aqueduct']],
     s:'Warren 1867–70; Josephus, War 2.344, 6.325 (the bridge).'
   },
 
   southSteps:{
     n:'The Southern Steps', k:'The southern public approach',
     d:`The broad southern approach is generally identified as a principal public route
-       to the Temple Mount. Thirty steps climbed from the plaza south of the Mount to
-       the Double Gate. Mazar excavated a <b>65.5 m stretch</b> centered on that gate and
-       found alternating deep and shallow treads. Evidence farther east indicates that
-       the monumental approach continued toward the Triple Gate.
+       to the Temple Mount. Thirty steps climbed from a paved plaza to the Double Gate.
+       Mazar excavated them to a width of <b>65.5 m</b>, centered on that gate, and
+       found deep and shallow treads by turns. The plaza ran about 30 m south from
+       the foot of the steps.
+       <p>Along the foot of the wall went a narrower paved way. It joined the two southern
+       gates, and west of the steps it came down over a row of small rooms, probably
+       shops, to the street under the western wall.</p>
        <p>Below the steps, ritual baths were cut in the rock in numbers, where pilgrims
        immersed before going up. Through the Double Gate a domed passage ran north
-       beneath the Royal Stoa and rose by stairs to the esplanade.</p>`,
-    t:[['Excavated stretch','65.5 m (215 ft)'],['Steps','30, alternating treads'],
-       ['Rise per step','0.18–0.25 m'],['Tread','0.30–0.89 m']],
-    s:'B. Mazar, excavations 1968–78; Mishnah Middot 1:3 (the Huldah gates).'
+       beneath the Royal Stoa and rose to the esplanade.</p>`,
+    t:[['Width','65.5 m (215 ft)'],['Steps','30, alternating treads'],
+       ['Rise per step','0.18–0.25 m'],['Tread','0.30–0.89 m'],
+       ['Plaza','18.8 m below the esplanade']],
+    s:'B. Mazar, excavations 1968–78; K. and L. Ritmeyer, BAR 15:6 (1989); Mishnah Middot 1:3 (the Huldah gates).'
   },
 
   huldah:{
     n:'The Double Gate', k:'One of the Huldah passages',
-    d:`A twin-arched gate in the southern wall opening on a vaulted passage that ran
+    d:`A twin gate in the southern wall opening on a vaulted passage that ran
        north under the Royal Stoa and up into the esplanade. Two of its four domed bays
        survive behind later blocking, carved with vine and rosette ornament of the
        Herodian period. They are among the surviving examples of Herodian architectural ornament
        anywhere on the Mount.
        <p>The Mishnah calls the southern gates the gates of Huldah. The eastern opening,
-       now called the <b>Triple Gate</b>, may have served priests and Temple stores. The
-       excavated monumental staircase is centered on the Double Gate and does not extend
-       to the Triple Gate. The Triple Gate's exact approach is not preserved; a ramp is
-       one possibility if the entrance accommodated carts or animals.</p>
-       <p><b>A great immersion pool stood directly in front of the Triple Gate</b>, in
-       the narrow paved plaza before it, and immediately beside it three rock-cut
-       vaulted rooms carried the monumental approach to the gate. Baruch and Reich
-       excavated both. These remains place purification facilities directly within the
-       monumental approach.</p>`,
-    t:[['Double Gate','≈ 12.6 m wide'],['Triple Gate','≈ 15.4 m wide'],
-       ['Passages','vaulted, rising north under the Royal Stoa']],
-    s:'Warren 1867–70; B. Mazar 1968–78. The Triple Gate plaza: Y. Baruch and R. Reich, “Excavations at the Triple Gate of the Temple Mount, Jerusalem”, ‘Atiqot 85 (2016) 37–95.'
+       now called the <b>Triple Gate</b>, may have served priests and Temple stores; only
+       the foot of its western jamb is Herodian. The two had their sills at one level.</p>
+       <p>The survey of 1884 puts the Double Gate 330 feet from the southwest corner and the
+       Triple Gate 300 feet from the southeast. Both distances are to the near side of the
+       gate. Measured on air photographs and on the plan published in 2016, the openings
+       are 63 m apart, and that is how they stand here.</p>
+       <p>Inside each gate is a vestibule two bays deep, its shallow domes meeting on
+       columns, and beyond it an aisle climbs north from each door. That follows what is
+       left of the Double Gate, at sizes that are partly inferred. Nothing of the kind
+       survives in the Triple Gate, which is given the same plan by analogy.</p>
+       <p>No step of the approach to the Triple Gate was found in place. Baruch and Reich
+       restore a staircase as wide as the gate, on three vaulted rooms cut in the rock 7 m
+       south of it; a ramp, as here, is another possibility if the entrance accommodated
+       carts or animals. The great immersion pool found directly in front of the gate is
+       older than the gate and lay under its pavement. The bathhouse between the two gates
+       stands for the many pools cut in the rock around it.</p>`,
+    t:[['Double Gate','12.8 m wide, centered 109 m from the southwest corner'],
+       ['Triple Gate','≈ 15.5 m wide, centered 93.5 m from the southeast corner'],
+       ['Sills','12.2 m below the esplanade'],
+       ['Passages','vaulted, coming up about 58 m inside the wall']],
+    s:'Warren and Conder, The Survey of Western Palestine: Jerusalem (1884) 158, 164–167; B. Mazar 1968–78; K. and L. Ritmeyer, BAR 15:6 (1989). The Triple Gate: Y. Baruch and R. Reich, “Excavations at the Triple Gate of the Temple Mount, Jerusalem”, ‘Atiqot 85 (2016) 37–95.'
   },
 
   shushan:{
     n:'The Shushan Gate', k:'The eastern gate of the platform',
-    d:`Middot places the Shushan Gate in the eastern wall. In Ritmeyer's proposed
-       500-cubit layout, its position aligns closely with the axis of the Sanctuary.
-       From the top of the Mount of Olives the high priest
-       could look straight through it to the door of the Sanctuary, and the red heifer was
-       burned on the Mount opposite, in view of it.
-       <p>The ancient Shushan Gate is often located near or beneath the present blocked
-       Golden Gate, but its exact position is uncertain.</p>`,
-    t:[['Location','eastern wall'],
-       ['Alignment','on the Sanctuary axis in Ritmeyer’s reconstruction']],
-    s:'Mishnah Middot 1:3; Parah 3:6; Middot 2:4; Fleming 1969 (the arch beneath the Golden Gate).'
+    d:`Middot places the Shushan Gate in the eastern wall, and says that the priest who
+       burned the red heifer went out by it to the Mount of Olives. It stands here where the
+       blocked Golden Gate is now, as Leen Ritmeyer places it. Two very old gateposts
+       survive inside that gate, and in 1969 James Fleming saw part of an arch in a tomb
+       directly in front of it.
+       <p>The doors are shown shut. The Mishnah says that the gates on the south and the west
+       were used for going in and out, but for this one it names only the procession of the
+       red heifer. That it was kept closed on other days is an inference. The gate it calls
+       <em>"not used at all"</em> is the northern one.</p>
+       <p>The date of the arch is disputed. Others put the gate about 88 m farther south, on
+       the axis of the Sanctuary, because Middot 2:4 has the priest on the Mount of Olives
+       look over the eastern wall to the door of the Sanctuary.</p>`,
+    t:[['Location','at the Golden Gate'],
+       ['Alternative','on the Sanctuary axis, ≈ 88 m south'],
+       ['Reached by','a stair along the wall']],
+    s:'Mishnah Middot 1:3, 2:4; Parah 3:6; Fleming 1969 (the arch beneath the Golden Gate); Ritmeyer, “The Eastern Gate of the Temple Mount” (2013).'
   },
 
   street:{
     n:'The Herodian Street', k:'The Tyropoeon valley pavement',
-    d:`A paved street 10 m wide ran the length of the western wall along the floor of the
-       valley, with a stepped drain beneath it and a row of shops let into the vaults that
-       carried Robinson's Arch. It was a major commercial frontage.
+    d:`A paved street about 10 m wide, with raised curbs and a drain beneath it, ran the
+       length of the western wall. It stopped 3 m short of the wall itself. Between the two
+       stood a row of small shops, and over their roofs a narrow upper street led from the
+       southwest corner to Barclay's Gate, whose sill lay about 4 m above the pavement.
+       Four more shops faced them from the pier of Robinson's Arch. It was a major
+       commercial frontage.
+       <p>The street climbed as it went north. Its height was measured in front of
+       Robinson's Arch, Barclay's Gate and Warren's Gate; at Wilson's Arch, and beyond
+       these points, it is presumed. The pavement at the door of Warren's Gate is 3 m higher
+       than the street beside it, so steps led up to it, but they have not been found and
+       their arrangement here is an assumption, as are the steps from Barclay's Gate
+       down to the street on the north.</p>
        <p>Excavated sections preserve the destruction debris of
        <span class="sc">AD</span> 70.</p>`,
-    s:'B. Mazar 1968–78; Reich & Billig.'
+    t:[['Width','≈ 10 m'],
+       ["At Robinson's Arch",'22.9 m below the esplanade'],
+       ["At Barclay's Gate",'20.4 m below'],
+       ["At Wilson's Arch",'≈ 15.6 m below, presumed'],
+       ["At Warren's Gate",'≈ 13.8 m below']],
+    s:'Warren and Conder, The Survey of Western Palestine: Jerusalem (1884) 178, 188–190; B. Mazar 1968–78; Reich & Billig; K. and L. Ritmeyer, BAR 15:6 (1989); Hadashot Arkheologiyot 123 (2011), 127 (2015), 129 (2017).'
   },
 
   struthion:{
@@ -859,24 +992,28 @@ const INFO = {
       'Not mentioned by Josephus.'
   },
 
-  causeway:{
-    n:'The causeway to the Mount of Olives', k:'Arches above arches',
-    d:`A viaduct running east from the Shushan Gate across the Kidron to the
-       Mount of Olives.
-       <p>Mishnah Parah describes its construction:
-       <em>"a causeway was made from the Temple Mount to the Mount of Olives,
-       arches above arches, each arch directly above a pier, as a protection
-       against a grave in the depths."</em> A solid embankment might have passed
-       over an unmarked burial and conveyed corpse-impurity upward through the
-       fill. Placing each upper arch over a pier maintained open space beneath the
-       roadway.</p>
-       <p>It is the road the red heifer took. The priest who burned it, the
-       heifer, and everyone assisting went out this way to the Mount of Olives,
-       where the ash was prepared that purified anyone defiled by the dead.</p>`,
-    t:[['Construction','two tiers, arch over pier'],
-       ['Purpose','to carry no impurity from below'],
-       ['Used for','the rite of the red heifer']],
-    s:'Mishnah Parah 3:6; Middot 1:3; Numbers 19.'
+  eastStair:{
+    n:'The stair at the eastern gate', k:'A stair on seven vaults',
+    d:`A stair climbs along the outside of the eastern wall to the Shushan Gate, on a row
+       of vaults. Leen Ritmeyer proposed such a stair, because of the arch seen in front of the
+       Golden Gate in 1969. The design here is this model's own. It comes up from the south,
+       because the arch was reported under the left-hand portal, the southern one as one faces
+       the gate. It is modeled on the stair over Robinson's Arch: one row of vaults, rising
+       toward the gate. Its steps are low and deep, for leading an animal. None of that is
+       known.
+       <p>Mishnah Parah says that a <em>kevesh</em>, a ramp, was made for the red heifer from
+       the Temple Mount to the Mount of Olives, <em>"arches above arches, each arch directly
+       above a pier, as a protection against a grave in the depths."</em> It has often been
+       pictured as a bridge over the Kidron, which would have stood some 60 m high. No
+       remains of one are known, and Josephus, describing the fighting across this valley in
+       <span class="sc">AD</span> 70, mentions none. So none is shown.</p>
+       <p>The Jerusalem Talmud says that each high priest built the ramp anew. Rabbi Eliezer
+       held that there was no ramp, only columns with cedar beams laid over them. From the
+       foot of the stair a road, whose line is conjectural, goes down to the Kidron.</p>`,
+    t:[['Form','three flights on seven vaults'],
+       ['Height','19 m'],
+       ['Basis',"inferred from one arch and the stair at Robinson's Arch"]],
+    s:'Ritmeyer, “The Golden Gate of the Temple Mount in Jerusalem” (2019); J. Fleming, Biblical Archaeology Review 9:1 (1983); Mishnah Parah 3:6; Tosefta Parah 3; Jerusalem Talmud, Shekalim 4:2; Josephus, War 5.67–97.'
   },
 
   kidron:{
@@ -886,8 +1023,204 @@ const INFO = {
        that its height was such that anyone looking down from the roof above it would
        grow dizzy before his sight reached the bottom.
        <p>Blood and ash from the altar were sluiced down into this valley. The road to
-       Bethany and Gethsemane crosses it.</p>`,
+       Bethany and Gethsemane crosses it.</p>
+       <p>Under the Mount of Olives stand three tombs of the late Second Temple period, cut
+       from the rock of the slope. They are called after Absalom, the priestly family of
+       Hezir, and Zechariah; only the family of Hezir is named by an inscription.</p>`,
     s:'Josephus, Ant. 15.412; War 5.185. 2 Samuel 15:23; John 18:1.'
+  },
+
+  /* ---- the city and the country round it ---- */
+
+  city:{
+    n:'The city', k:'Houses and lanes · conjectural',
+    d:`Josephus describes Jerusalem on two hills facing each other across a valley, with
+       the houses coming down to it on both sides. The hills, the city walls, and the
+       places with entries of their own have independent evidence.
+       <p>The houses do not. The flat roofs, courtyards, and rooftop rooms follow houses of
+       the period excavated in the Upper City and on the slopes below the Temple, but
+       every house and lane shown here is invented, laid out to follow the slope of the
+       ground.</p>
+       <p>Outside the walls to the north are the beginnings of the suburb of Bezetha, which
+       Josephus says had grown up there before Agrippa I set out to enclose it.</p>`,
+    s:'Josephus, War 5.136–141, 5.148–151; N. Avigad, Discovering Jerusalem (1983).'
+  },
+
+  walls:{
+    n:'The city walls', k:'The First and Second Walls',
+    d:`Josephus describes three walls. Agrippa I, who became king of Judea in
+       <span class="sc">AD</span> 41, began the third, so two are shown.
+       <p>The First Wall ran from the tower Hippicus east to the Temple, and the other way
+       around the southwestern hill and above Siloam to the Temple's eastern side. Parts of it
+       have been excavated on the north, the west, and the south.</p>
+       <p>The Second Wall began at the Gennath Gate in the First, enclosed the northern quarter,
+       and went up to the Antonia. Remains near the Damascus Gate have been assigned to it.
+       Most of its line is unknown, and the line shown is conjectural.</p>`,
+    t:[['Towers, First Wall','60, by Josephus'],['Towers, Second Wall','14, by Josephus']],
+    s:'Josephus, War 5.142–158; F. J. Bliss and A. C. Dickie, Excavations at Jerusalem (1898); Avigad, Discovering Jerusalem (1983).'
+  },
+
+  palace:{
+    n:"Herod's Palace", k:'On the western hill, behind three towers',
+    d:`Josephus describes two great buildings, each with banquet halls, facing each other
+       across courts with colonnades, trees, and long walks beside water. A wall thirty
+       cubits high enclosed them.
+       <p>On the north stood three towers named for Herod's friend Hippicus, his brother
+       Phasael, and his wife Mariamme. The base of one of them, usually taken for Phasael or
+       Hippicus, still stands in the Citadel by the Jaffa Gate. South of it excavation has
+       found parts of the platform the palace stood on. Nothing of the buildings survives,
+       and their arrangement here is conjectural.</p>
+       <p>Roman governors lodged here when they came up to Jerusalem. Many scholars therefore
+       place Pilate's praetorium in this palace rather than in the Antonia.</p>`,
+    t:[['Hippicus','25 cubits square, 80 high'],['Phasael','40 cubits square, 90 high'],
+       ['Mariamme','20 cubits square, 50 high']],
+    s:'Josephus, War 1.402, 2.301, 5.161–181; John 18:28.'
+  },
+
+  xystus:{
+    n:'The Xystus', k:'Where the bridge met the Upper City · conjectural',
+    d:`Josephus gives the name to a place at the western end of the bridge from the Temple.
+       In <span class="sc">AD</span> 66 Agrippa II called the people together there to speak
+       against war with Rome, while his sister Berenice stood in view at the palace of the
+       Hasmoneans above.
+       <p>A xystus was the covered running track of a Greek gymnasium; the Romans also used
+       the word for the open walk beside one. The terrace and its one colonnade are drawn
+       from that. The position follows Josephus, who says nothing of its size or shape. Its
+       exact site is not known.</p>`,
+    s:'Josephus, War 2.344, 4.581, 5.144, 6.191, 6.325, 6.377; Vitruvius 5.11.4.'
+  },
+
+  cloth:{
+    n:'The cloth market', k:'Inside the northern wall · conjectural',
+    d:`In <span class="sc">AD</span> 70 the Romans came in through the Second Wall, Josephus says, at the
+       place of the wool merchants, the braziers, and the cloth market, where narrow
+       streets led at a slant to the wall. They had brought their ram against the middle
+       tower on the north side, so the market was near there.
+       <p>Its exact place, its size, and everything that stands in it are a guess.</p>`,
+    s:'Josephus, War 5.317, 5.331.'
+  },
+
+  siloamStreet:{
+    n:'The street to Siloam', k:'The stepped street down the Tyropoeon',
+    d:`A paved street, climbing in low steps, joined the Pool of Siloam to the street under
+       Robinson's Arch. Long stretches of it have been excavated in tunnels beneath the
+       modern houses.
+       <p>The latest of the coins found sealed under its paving were struck about
+       <span class="sc">AD</span> 30, and its excavators conclude that it was built under
+       Pontius Pilate. Others think a later date possible.</p>
+       <p>Its two ends are set by the street under the western wall and by the pool. The
+       slope between them is inferred. Shops have been found alongside it. How many are
+       shown, and what they sell, is a guess.</p>`,
+    t:[['Width','about 8 m'],['Length','about 600 m'],['Climb','about 73 m']],
+    s:'N. Szanton, M. Hagbi, J. Uziel and D. T. Ariel, Tel Aviv 46 (2019) 147–166.'
+  },
+
+  siloam:{
+    n:'The Pool of Siloam', k:'At the foot of the city',
+    d:`Water from the Gihon spring came through the rock by Hezekiah's Tunnel to this pool,
+       where the Tyropoeon valley leaves the city. Broad steps led down into it.
+       <p>One side was uncovered in 2004: three flights of five steps, with landings between
+       them, over a length of 225 feet. Coins date its first plaster to the
+       first century <span class="sc">BC</span>, and it was in use until
+       <span class="sc">AD</span> 70. The other sides are drawn to match. How
+       deep it went below the third flight is not known; here that is the floor.</p>
+       <p>In John's Gospel the man born blind is sent here to wash.</p>`,
+    t:[['Length','69 m (225 ft), the side excavated'],['Breadth','conjectural'],
+       ['Water','from the Gihon spring']],
+    s:'John 9:7; Josephus, War 5.140, 5.145; excavations of R. Reich and E. Shukron, from 2004.'
+  },
+
+  olivet:{
+    n:'The Mount of Olives', k:'The ridge east of the city',
+    d:`The ridge faces the Temple across the Kidron. Where the ascension is commemorated it is
+       67 m higher than the esplanade, so that the whole precinct lies open to anyone
+       sitting on its slope, "opposite the temple," as Mark has it.
+       <p>It was named for its trees. Josephus describes the approaches to the city as full of
+       gardens and groves with walls and hedges around them, and records that the Roman army
+       cut them down in <span class="sc">AD</span> 70. How they were planted is not known: the
+       olive groves, plots, and field walls shown here are conjectural.</p>
+       <p>The shape of the hills comes from maps surveyed under the British Mandate, before most of
+       the modern building.</p>`,
+    t:[['Above the esplanade','67 m at the summit shown'],
+       ['From the city','five or six stadia, by Josephus: 0.9 to 1.1 km']],
+    s:'Zechariah 14:4; Mark 13:3; Luke 19:37; Acts 1:12; Josephus, War 5.57, 5.70, 5.107, 6.6; Ant. 20.169. Survey of Palestine, 1925 and 1945.'
+  },
+
+  gethsemane:{
+    n:'Gethsemane', k:'The garden across the Kidron · traditional site',
+    d:`John describes a garden across the Kidron where Jesus often met his disciples. Matthew
+       and Mark give the name of the place, which means "oil press." None of them says exactly
+       where it was.
+       <p>It is shown where Christian tradition has kept it since the fourth century, at the foot
+       of the Mount of Olives. A cave there held an oil press. A ritual bath of the Second
+       Temple period was found close by in 2020.</p>
+       <p>The planting, the field-stone wall, its gate, and the press as drawn are conjectural.
+       The old olive trees
+       on the site today are not survivors: the three that could be dated began to grow in the
+       twelfth century.</p>`,
+    s:'Matthew 26:36; Mark 14:32; John 18:1–2. J. E. Taylor, BAR 21:4 (1995); M. Bernabei, Journal of Archaeological Science 53 (2015) 43–48.'
+  },
+
+  golgotha:{
+    n:'Golgotha', k:'A garden in an old quarry · traditional site',
+    d:`John sets the crucifixion near the city, where many could read the notice on the cross, at a
+       place with a garden and a new tomb in it. It is shown at the traditional site, beneath the
+       Church of the Holy Sepulchre.
+       <p><b>The quarry.</b> Excavation has found that the church stands in a limestone quarry of the
+       Iron Age, with tombs cut in its face. The shelf where the tombs are, the drop below it, the
+       deep floor, and the caves on the side of the city follow the plan that S. Gibson and
+       J. E. Taylor made of every place where the rock has been seen. The quarry has been met
+       again to the south, under the Church of the Redeemer and beyond it, but its outline
+       there, and how near it came to the city wall, are conjectural.</p>
+       <p><b>The garden.</b> By the first century soil had gathered on the quarry's floor. South of the
+       church Kathleen Kenyon found two and a half meters of it with nothing later than Iron Age
+       pottery, and over that eight meters of fill, which she took for the work of Hadrian's builders
+       a century after this: until then the quarry would have been an open hollow. Elsewhere the depth
+       of the soil is a guess. Since 2022 a team from Sapienza University of Rome has
+       found low stone walls under the church holding garden soil, with the remains of olives and
+       vines. The garden is earlier than the church, but its exact date has not been settled. The walls
+       here do the same work, two of them behind beds of vines and one along the drop before the tombs,
+       but where they run is a guess. So are the two ways in from the south: a path along the upper
+       ledge to the tomb, and a ramp to the lower floor, such as the quarrymen would have needed.</p>
+       <p><b>The rock.</b> The quarrymen left one block of cracked stone standing, and it is still
+       in the church. Its place, height and outline follow the plan and section that
+       V. Corbo drew when it was uncovered: a smooth crown and, on the side of the city, a brow of
+       rock with a small cave under it. The broken face below, and the sides that builders
+       later cut back, are filled in. A shoulder of rock joins its foot to the shelf with the tombs.</p>
+       <p><b>The name</b> means "place of a skull," and nobody is sure why. From the city's side
+       the rock can look like one, but no ancient writer gives that as the reason, and
+       Epiphanius, in the fourth century, says that nothing there resembled a skull. By then the church
+       had been built around it. Others have thought of executions, of the humps and hollows of the
+       quarry, or of a legend that Adam's skull lay there.</p>
+       <p><b>The crosses</b> are not shown, because where they stood is not known. The Gospels do not
+       call the place a hill, and the top of the rock has no room for three. J. E. Taylor and
+       J. L. Kelley, who accept the site, put them at the southern end of the quarry, by the road
+       from the Gennath Gate. There is one round hole in the
+       top, 11.5 cm across. Pilgrims were shown it as the socket of the cross, and it was uncovered
+       again in 1986. Its date is not known, and it may be a good deal later than AD 30.</p>
+       <p><b>The tombs.</b> One is where the tomb of Jesus has been venerated since the fourth
+       century. The other, beside it, survives in part. Their fronts are conjectural, and so
+       is the round stone: nearly all the tombs of the time were shut with a square one. That the
+       place lay outside the city depends on the line of the Second Wall, which is itself not certain.</p>`,
+    t:[['The rock','7.0 m north to south, 6.9 m east to west'],['Its height','4.9 m above the ledge on its west; 12.7 m above the quarry\u2019s floor on its east, of which soil hides about 3'],['The quarry','about 250 m long and 100 m wide, as drawn'],['Its top today','3.7 × 1.7 m'],['To the tomb','about 40 m'],['To the road','about 55 m, on the line shown'],['To the Second Wall','about 90 m, on the line shown']],
+    s:'John 19:17–42; Mark 15:22–46; Hebrews 13:12; Epiphanius, Panarion 46.5. V. C. Corbo, Il Santo Sepolcro di Gerusalemme (1981–82) pls. 40, 41, 67; C. Katsimbinis, Liber Annuus 27 (1977); S. Gibson and J. E. Taylor, Beneath the Church of the Holy Sepulchre (1994); J. E. Taylor, New Testament Studies 44 (1998); J. L. Kelley, The Church of the Holy Sepulchre in Text and Archaeology (2019); F. R. Stasolla and others, excavations from 2022, preliminary reports.'
+  },
+
+  roads:{
+    n:'The roads to the gates', k:'Beaten earth · lines inferred',
+    d:`Dirt roads leave the gates for Shechem on the north, Joppa and Bethlehem on the west, and
+       Jericho and Bethany on the east. A branch of the Jericho road follows the Kidron past the
+       great tombs to the gate by the Pool of Siloam, and pilgrims went up to the Temple from
+       there. Lesser tracks run over the Mount of Olives by Bethphage and round outside the
+       northern wall. Two roads leave the Gennath Gate, one west along the foot of the First Wall
+       and one north past Golgotha.
+       <p>That there were roads to these places is not in doubt. The tombs of the period
+       stand along them, among them the tomb of Queen Helena of Adiabene by the road north. Their
+       exact lines are inferred: between the points it is known to have passed, each road takes the
+       easiest way over the ground.</p>
+       <p>Paved roads with milestones came with the Roman army, after
+       <span class="sc">AD</span> 70.</p>`,
+    s:'Josephus, War 5.145–147; Ant. 20.95; J. Wilkinson, Biblical Archaeologist 38 (1975) 10–24; B. Zissu and O. Abadi, Cercetări Arheologice 31 (2024) 347–378.'
   },
 };
 
@@ -909,9 +1242,12 @@ const INFO = {
  *  Josephus and Middot supply the architecture that turns a named place
  *  into a point in this model; where they cannot, the entry says so
  *  rather than inventing a spot.
+ *
+ *  A LINK NAMES A PASSAGE BY ITS NUMBER IN THIS LIST, so nothing goes in the
+ *  middle of it: new ones are added at the end. `h` starts a new heading.
  * ===================================================================== */
 const PASSAGES = [
-  { ref:'Luke 1:8–23', t:'Gabriel appears to Zechariah', place:'hekhal',
+  { h:'In the Temple', ref:'Luke 1:8–23', t:'Gabriel appears to Zechariah', place:'hekhal',
     conf:'explicit',
     d:'Zechariah is inside the Sanctuary at the incense altar, chosen by lot to burn incense; the people are praying outside and wonder at his delay.' },
   { ref:'Luke 2:22–38', t:'The presentation; Simeon and Anna', place:'women',
@@ -950,8 +1286,8 @@ const PASSAGES = [
   { ref:'Mark 12:41–44; Luke 21:1–4', t:'The widow\u2019s two coins', place:'women',
     /* he sat opposite the treasury and watched: the thirteen chests, not the
        court in general */
-    cam:{ section:false, mode:'stand', pos:{W:[201.1,0,242.2]},
-          lookAt:{W:[200.2,4.4,253.7]}, fov:58 },
+    cam:{ section:false, mode:'stand', pos:{L:[CW.x0+67,CW.z0+83,0]},
+          lookAt:{L:[CW.x0+67,CW.z0+105,4.4]}, fov:58 },
     conf:'probable',
     d:'Jesus sits opposite the treasury and watches the crowd putting money in. Middot 2:5 locates thirteen trumpet-shaped offering chests in the Court of the Women.' },
   { ref:'John 7:14–52', t:'Teaching at the Feast of Tabernacles', place:'gentiles',
@@ -998,6 +1334,37 @@ const PASSAGES = [
   { ref:'Acts 21:37–22:22', t:'Paul speaks from the Antonia stairs',
     place:'antonia', conf:'explicit',
     d:'Acts places Paul on steps leading to the barracks at the Antonia. Josephus records passages from the fortress to the northern and western porticoes, but the precise staircase is not preserved.' },
+
+  { h:'Around the city', ref:'John 9:1–12', t:'The man born blind washes at Siloam',
+    place:'siloam', conf:'explicit',
+    d:'Jesus sends the man to wash in the Pool of Siloam. He goes, washes, and comes back seeing.' },
+  { ref:'Luke 19:28–44', t:'Down the Mount of Olives; Jesus weeps over the city',
+    place:'olivet', conf:'explicit',
+    /* on the road, where the city has come into sight */
+    cam:{ section:false, mode:'stand', pos:{W:[803,0,305]}, lookAt:{L:[HOH_X+40,AXIS_Z,2]}, fov:50 },
+    d:'Luke puts the acclamation on the way down the Mount of Olives, and the lament where the city comes into view. The road is known to have come over the ridge by Bethphage; the point on it is not known.' },
+  { ref:'Matthew 24:1–2; Mark 13:1–2; Luke 21:5–6', t:'\u201cWhat wonderful stones\u201d',
+    place:'platform', conf:'court',
+    cam:{ section:false, mode:'stand', pos:{W:[-12.5,0,509]}, lookAt:{W:[4,-9,481]}, fov:70 },
+    d:'As Jesus leaves the Temple a disciple points out the stones and the buildings. The largest stones known are low in the western wall; which way they were leaving is not said.' },
+  { ref:'Matthew 24:3\u201325:46; Mark 13:3–37', t:'On the Mount of Olives, opposite the Temple',
+    place:'olivet', conf:'explicit',
+    d:'Mark has Jesus sitting on the Mount of Olives opposite the Temple when four of the disciples ask him when its stones will be thrown down.' },
+  { ref:'Matthew 26:36–56; Mark 14:32–52; John 18:1–12', t:'The prayer and the arrest at Gethsemane',
+    place:'gethsemane', conf:'explicit',
+    d:'Matthew and Mark name Gethsemane; John describes a garden across the Kidron. The site shown is the traditional one, at the foot of the Mount of Olives.' },
+  { ref:'Matthew 27:11–31; Mark 15:1–20; John 18:28\u201319:16', t:'Before Pilate',
+    place:'palace', conf:'disputed',
+    d:'The Gospels place the hearing at the governor\u2019s headquarters, the praetorium. Governors are recorded as lodging in Herod\u2019s palace, which many scholars now prefer; an older tradition places the scene at the Antonia.' },
+  { ref:'Matthew 27:32–61; Mark 15:21–47; John 19:17–42', t:'The crucifixion and the burial',
+    place:'golgotha', conf:'explicit',
+    /* from the road, where those who passed by could read the notice */
+    cam:{ section:false, mode:'stand', pos:{W:[-332,0,115]}, lookAt:{W:[-392,14.5,111]}, fov:44 },
+    d:'All four Gospels name the place of the skull. John adds that it was near the city, that many read the notice on the cross, and that there was a garden there with a new tomb. The site shown is the traditional one, outside the line taken here for the Second Wall. This is how the rock looks from the road.' },
+  { ref:'Luke 24:50–53; Acts 1:6–12', t:'The ascension', place:'olivet',
+    conf:'explicit',
+    cam:{ section:false, mode:'orbit', target:{G:[1010,264,4]}, dist:74, azimuth:96, pitch:0.24, fov:56 },
+    d:'Acts has the disciples return from the mount called Olivet, a sabbath day\u2019s journey from Jerusalem. Luke says that he led them out as far as Bethany, on its farther side.' },
 ];
 
 
@@ -1015,13 +1382,13 @@ const PASSAGES = [
 /* ---- named viewpoints on the dock ---- */
 const VIEWS = {
   aerial:{ section:false, mode:'orbit', target:{W:[150,10,245]}, dist:740, azimuth:130, pitch:0.62, fov:50 },
-  south :{ section:false, mode:'orbit', target:{W:[84,-10,506]}, dist:96, azimuth:174,
+  south :{ section:false, mode:'orbit', target:{W:[GATES.double.at+8,-13,506]}, dist:96, azimuth:174,
            pitch:0.38, fov:60 },
   royal :{ section:false, mode:'stand',  pos:{W:[132,0,464]}, lookAt:{W:[272,9,469]}, fov:72 },
-  court :{ section:false, mode:'stand',  pos:{L:[424,288,0]},
-           lookAt:{L:[196,182,38]}, fov:66 },
-  altar :{ section:false, mode:'orbit', target:{L:[211,AXIS_Z,10]}, dist:62, azimuth:58, pitch:0.50, fov:56 },
-  holy  :{ section:true, mode:'orbit', target:{L:[115,AXIS_Z,17]}, dist:80, azimuth:174,
+  court :{ section:false, mode:'stand',  pos:{L:[AZ.x0+362,AZ.z0+193,0]},
+           lookAt:{L:[AZ.x0+134,AZ.z0+87,38]}, fov:66 },
+  altar :{ section:false, mode:'orbit', target:{L:[EW.altarE-16,AXIS_Z,10]}, dist:62, azimuth:58, pitch:0.50, fov:56 },
+  holy  :{ section:true, mode:'orbit', target:{L:[HOUSE.hekhal.w+4,AXIS_Z,17]}, dist:80, azimuth:174,
            pitch:0.40, fov:54 },
 };
 
@@ -1038,6 +1405,8 @@ const VIEWS = {
  *  So each place gets a viewpoint of its own, and a passage may override it
  *  where the text wants somewhere more particular. `mode:'stand'` takes its eye
  *  height from the floor under `pos`, so only x and z matter there.
+ *
+ *  `plan` marks the ones the index uses as well; its others are in PLAN_VIEWS.
  * ------------------------------------------------------------------ */
 const PLACE_VIEWS = {
   /* INSIDE Solomon's Porch, looking south along it, set a little toward the
@@ -1045,38 +1414,105 @@ const PLACE_VIEWS = {
   solomons: { section:false, mode:'stand', pos:{W:[290.1,0,212.6]},
               lookAt:{W:[286.6,7.5,329.4]}, fov:70 },
   /* standing in the outer court, the Sanctuary across it */
-  gentiles: { section:false, mode:'stand', pos:{W:[186.8,0,321.2]},
-              lookAt:{W:[104,26,227]}, fov:70 },
+  gentiles: { section:false, mode:'stand', pos:{L:[AZ.x0+238,AZ.z0+235,0]},
+              lookAt:{L:[HOH_X+30,AXIS_Z,26]}, fov:70 },
   /* down the nave of the Royal Stoa, where the tables stood */
   royalStoa: VIEWS.royal,
   /* in the Court of the Women, the Nicanor Gate ahead */
-  women:    { section:false, mode:'stand', pos:{W:[220.5,0,235.5]},
-              lookAt:{W:[166.6,13,231.5]}, fov:66 },
+  women:    { section:false, mode:'stand', pos:{L:[CW.x0+103,AXIS_Z,0]},
+              lookAt:{L:[CW.x0,AXIS_Z,13]}, fov:66 },
   /* close under the Nicanor Gate, from the step below it */
-  nicanor:  { section:false, mode:'stand', pos:{W:[204.3,0,234.3]},
-              lookAt:{W:[166.6,11,231.5]}, fov:62 },
+  nicanor:  { section:false, mode:'stand', pos:{L:[CW.x0+72,AXIS_Z,0]},
+              lookAt:{L:[CW.x0,AXIS_Z,11]}, fov:62 },
   /* at the soreg on the east, the screen running away and the courts beyond */
-  soreg:    { section:false, mode:'stand', pos:{W:[264.2,0,220.8]},
-              lookAt:{W:[246.7,3.0,258.5]}, fov:66 },
+  soreg:    { section:false, mode:'stand', pos:{L:[CW.x1+41,CW.z0+33,0]},
+              lookAt:{L:[CW.x1+21,CW.z0+107,3.0]}, fov:66 },
   /* on the plaza at the foot of the southern staircase, looking up it */
-  southSteps:{ section:false, mode:'stand', pos:{W:[84,0,540]},
-               lookAt:{W:[84,13,489]}, fov:66 },
+  southSteps:{ section:false, mode:'stand', pos:{W:[GATES.double.at,0,538]},
+               lookAt:{W:[GATES.double.at,8,489]}, fov:66 },
+  /* On the street under the western wall, south of Robinson's Arch and looking
+     up it: the shops down both sides, the road from the Upper City crossing on
+     its own arches a furlong off. The stair over the arch is seen from the
+     southwest, across the vaults that carry it. */
+  street:   { plan:true, section:false, mode:'stand', pos:{W:[-10.6,0,508]},
+              lookAt:{W:[-8.6,-14.5,455]}, fov:66 },
+  robinson: { plan:true, section:false, mode:'orbit', target:{W:[-10,-11,470]}, dist:78,
+              azimuth:226, pitch:0.22, fov:50 },
+  wilson:   { section:false, mode:'stand', pos:{W:[-8.6,0,341]}, lookAt:{W:[-9.4,-9.5,303]}, fov:66 },
   /* PAUL'S OWN VIEW, from the head of the great stair—sixteen and a half
      meters up on the landing, the whole outer court in front of him and the
      Sanctuary off to the right. What he beckoned to. The crowd's view of the
      same stair is the passage note's business; this is the one worth standing
      in. `mode:'stand'` takes the eye height off the landing itself. */
-  antonia:  { section:false, mode:'stand', pos:{W:[52.5,0,12.6]},
-              lookAt:{W:[124,15,176]}, fov:70 },
+  antonia:  { section:false, mode:'stand', pos:{W:[51.2,0,12.95]},
+              lookAt:{L:[AZ.x0+88,AZ.z0+10,15]}, fov:58 },
   /* Into the Holy Place, at the altar of incense. The pitch has to clear the
      courts' walls: only the `sanct` layer is cut by the section plane, so a low
      angle from the south is blocked by the Azarah's masonry and its chambers,
      and you end up looking at the inside of a wall. */
-  hekhal:   { section:true, mode:'orbit', target:{L:[115,AXIS_Z,16]}, dist:62,
+  hekhal:   { section:true, mode:'orbit', target:{L:[HOUSE.hekhal.w+4,AXIS_Z,16]}, dist:62,
               azimuth:174, pitch:0.38, fov:54 },
   /* on the veil, with the house opened up */
-  debir:    { section:true, mode:'orbit', target:{L:[104,AXIS_Z,16]}, dist:56,
+  debir:    { section:true, mode:'orbit', target:{L:[HOH_X+4,AXIS_Z,16]}, dist:56,
               azimuth:174, pitch:0.36, fov:52 },
+
+  /* The city and the country. {G:[x,z,h]} is h meters over the ground at x, z:
+     the hills are the survey's, and their heights are not written down here. */
+  olivet:   { plan:true, section:false, mode:'stand', pos:{W:[850,0,256]},
+              lookAt:{L:[HOH_X+40,AXIS_Z,2]}, fov:50 },
+  gethsemane:{ plan:true, section:false, mode:'stand', pos:{W:[582,0,128]},
+              lookAt:{L:[HOH_X+80,AXIS_Z,0]}, fov:62 },
+  kidron:   { plan:true, section:false, mode:'stand', pos:{W:[448,0,330]},
+              lookAt:{W:[400,-10,250]}, fov:66 },
+  golgotha: { plan:true, section:false, mode:'orbit', target:{G:[-398,107,1]}, dist:50,
+              azimuth:85, pitch:0.20, fov:56 },
+  roads:    { plan:true, section:false, mode:'stand', pos:{W:[-281,0,-335]},
+              lookAt:{W:[-252,25,-232]}, fov:62 },
+  walls:    { plan:true, section:false, mode:'orbit', target:{G:[-296,-20,8]}, dist:230,
+              azimuth:318, pitch:0.30, fov:54 },
+  palace:   { plan:true, section:false, mode:'orbit', target:{G:[-606,505,6]}, dist:330,
+              azimuth:238, pitch:0.46, fov:52 },
+  xystus:   { plan:true, section:false, mode:'orbit', target:{G:[-140,340,3]}, dist:105,
+              azimuth:118, pitch:0.40, fov:54 },
+  siloam:   { plan:true, section:false, mode:'orbit', target:{G:[-60,1062,4]}, dist:120,
+              azimuth:172, pitch:0.36, fov:56 },
+  cloth:    { plan:true, section:false, mode:'orbit', target:{G:[-189,-164,2]}, dist:62,
+              azimuth:196, pitch:0.52, fov:54 },
+  siloamStreet:{ plan:true, section:false, mode:'orbit', target:{G:[-34,760,4]}, dist:150,
+              azimuth:176, pitch:0.42, fov:54 },
+  city:     { plan:true, section:false, mode:'orbit', target:{G:[-230,520,6]}, dist:430,
+              azimuth:222, pitch:0.52, fov:54 },
+};
+
+/* What the index flies to. A passage wants the place where it happened; the index
+   wants the thing itself, whole and with something beside it to be measured by,
+   so most entries have a view of their own here. `eye` is a point in the air,
+   `lookAt` what is in the middle of the picture. */
+const PLAN_VIEWS = {
+  platform: { section:false, eye:{G:[392,592,14]}, lookAt:{W:[258,-8,452]}, fov:58 },
+  square:   { section:false, mode:'orbit', target:{L:[250,250,0]}, dist:330, azimuth:165, pitch:0.98, fov:52 },
+  gentiles: { section:false, eye:{W:[258,15,428]}, lookAt:{W:[118,8,250]}, fov:62 },
+  solomons: PLACE_VIEWS.solomons,
+  royalStoa:VIEWS.royal,
+  antonia:  { section:false, eye:{W:[112,13,104]}, lookAt:{W:[38,13,2]}, fov:58 },
+  southSteps:VIEWS.south,
+  huldah:   { section:false, mode:'stand', pos:{W:[121,0,505]}, lookAt:{W:[108,-5.5,487]}, fov:62 },
+  wilson:   PLACE_VIEWS.wilson,
+  shushan:  { section:false, eye:{W:[350,9,146]}, lookAt:{W:[305,3,163]}, fov:56 },
+  soreg:    { section:false, mode:'stand', pos:{L:[CW.x1-52,CW.z1+29,0]}, lookAt:{L:[CW.x1-84,CW.z1+20,1.9]}, fov:60 },
+  chel:     { section:false, eye:{L:[CW.x1+2,CW.z1+26,5.2]}, lookAt:{L:[CW.x0+20,CW.z1+7,3]}, fov:58 },
+  women:    { section:false, eye:{L:[CW.x1+22,CW.z1+14,30]}, lookAt:{L:[CW.x0+26,AXIS_Z+6,4]}, fov:58 },
+  nicanor:  PLACE_VIEWS.nicanor,
+  israel:   { section:false, mode:'stand', pos:{L:[EW.israelE-4,AXIS_Z-44,0]}, lookAt:{L:[EW.templeE+10,AXIS_Z-4,19]}, fov:70 },
+  altar:    { section:false, eye:{L:[AZ.x1-9,AZ.z0+20,19]}, lookAt:{L:[EW.altarE-20,AXIS_Z+4,10.5]}, fov:58 },
+  sanctuary:{ section:false, eye:{L:[AZ.x1+52,AZ.z1+30,36]}, lookAt:{L:[EW.templeE-14,AXIS_Z,33]}, fov:52 },
+  porch:    { section:false, eye:{L:[EW.altarE+12,AXIS_Z-13,24]}, lookAt:{L:[EW.templeE,AXIS_Z-1,29]}, fov:54 },
+  hekhal:   { section:true, eye:{L:[HOUSE.hekhal.w+25,AXIS_Z+17,15.4]}, lookAt:{L:[HOUSE.hekhal.w+10,AXIS_Z-2,12.6]}, fov:56 },
+  debir:    { section:true, eye:{L:[HOH_X+15,AXIS_Z+22,18.5]}, lookAt:{L:[HOH_X,AXIS_Z-1,12.6]}, fov:58 },
+  struthion:{ section:false, eye:{G:[40,-136,17]}, lookAt:{W:[-8,-5,-84]}, fov:58 },
+  poolIsrael:{ section:false, eye:{G:[352,-62,30]}, lookAt:{W:[250,-8,10]}, fov:58 },
+  eastStair:{ section:false, eye:{W:[368,-3,252]}, lookAt:{W:[309,-9,200]}, fov:58 },
+  kidron:   { section:false, eye:{G:[438,610,12]}, lookAt:{W:[400,-34,330]}, fov:58 },
 };
 
 /* ---- the structure index in the side panel ---- */
@@ -1098,9 +1534,26 @@ const PLAN_GROUPS = [
     ['hekhal','The Holy Place'],['debir','The Holy of Holies'] ]},
   { h:'Water', items:[
     ['struthion','The Struthion Pool'],['poolIsrael','The Pool of Israel'] ]},
-  { h:'Setting', items:[
-    ['causeway','The causeway to Olivet'],['kidron','The Kidron Valley'] ]},
+  { h:'The city', items:[
+    ['city','Houses and lanes'],['walls','The city walls'],['palace',"Herod's Palace"],
+    ['xystus','The Xystus'],['cloth','The cloth market'],
+    ['siloamStreet','The street to Siloam'],['siloam','The Pool of Siloam'] ]},
+  { h:'Outside the walls', items:[
+    ['eastStair','The stair at the eastern gate'],['kidron','The Kidron Valley'],
+    ['olivet','The Mount of Olives'],['gethsemane','Gethsemane'],
+    ['golgotha','Golgotha'],['roads','The roads to the gates'] ]},
 ];
+
+/* What has a panel and no building of its own: the city, and the country round
+   it. `at` is where its label stands, x, z and meters over the ground there.
+   Their outlines come with the land (util/photo/jerusalem.py, places), and a
+   click that reaches the ground is answered by the one it falls in. */
+const PLACES = {
+  city:[-300,560,16], walls:[-296,-20,16], palace:[-609,470,20], xystus:[-139,340,9], cloth:[-189,-164,8],
+  siloamStreet:[-34,760,12],
+  siloam:[-63,1070,8], olivet:[1034,266,10], gethsemane:[556,112,10], golgotha:[-388.6,114.2,10],
+  roads:[-262,-330,4],
+};
 
 /* ---- the Sources tab ---- */
 const SOURCES_HTML = `
@@ -1143,6 +1596,18 @@ proposal for the position and 4.2° alignment of a pre-Herodian 500-cubit square
 <i>The Quest</i> (2006).</span>
 
 <div class="rule"></div>
+<h2 class="sec">4 · The ground</h2>
+<p>The hills are those of the Survey of Palestine's maps of Jerusalem, sheets of 1925 and
+1945, taken back to about <span class="sc">AD</span> 30 near the walls, where rock levels
+and excavated pavements are known. Where those sheets end, and for the far skyline, they
+come from public elevation data.</p>
+<p>The dirt roads, field walls, groves, and gardens outside the city are drawn from what
+Josephus and the Gospels say was there. Their lines and planting are conjectural. Farther
+out each road takes the easiest way to the town it led to.</p>
+<span class="cite">Josephus, War 5.57, 5.107. Farther hills: Terrain Tiles on AWS; SRTM and GMTED2010
+terrain data courtesy of the U.S. Geological Survey; ETOPO1, NOAA.</span>
+
+<div class="rule"></div>
 <h2 class="sec">Reconstruction choices</h2>
 <table class="dims">
   <tr><th>Question</th><th>Taken as</th></tr>
@@ -1153,6 +1618,7 @@ proposal for the position and 4.2° alignment of a pre-Herodian 500-cubit square
   <tr><td>Outer veil hangs</td><td>at the Hekhal doors</td></tr>
   <tr><td>Ascent to the courts</td><td>Middot, 12 steps</td></tr>
   <tr><td>Soreg height</td><td>Middot, 10 handbreadths</td></tr>
+  <tr><td>Nicanor Gate's doors</td><td>23 c, between Middot's 20 and Josephus's 40</td></tr>
   <tr><td>Royal Stoa bay</td><td>estimated from Josephus's column count, 6.6 m</td></tr>
 </table>
 
@@ -1175,20 +1641,28 @@ periods. Josephus does not mention it. He does name the Struthion Pool.</p>
 <p><b>The four columns on the Sanctuary front.</b> Josephus says pillars flanked the
 gate but not how many. Four are supported by post-destruction depictions on Bar Kokhba
 coins and synagogue reliefs.</p>
+<p><b>The way up to the rooms over the inner gates.</b> The Mishnah and Josephus describe
+the rooms but not how they were reached. The walk along the walls of the courts, its four
+stairs, and the stairs to the women's gallery are conjectural.</p>
 <p><b>The ramp to the Triple Gate</b> and the corner bays where two colonnades meet are
 conjectural because their exact forms are not preserved.</p>
 <p><b>Decorative details.</b> Capitals, moldings, coffering, paving patterns, and the form
 of the golden vine draw on comparable Herodian material at Masada, Herodium, the Cave
 of Machpelah, and fragments recovered by the Temple Mount Sifting Project. They are not
 preserved <i>in situ</i> on the Mount.</p>
-<p><b>The surrounding city.</b> The terrain includes the Kidron, Tyropoeon, western hill,
-Ophel, and Mount of Olives. Buildings are omitted because the evidence does not support
-a comparably detailed reconstruction. Excavated features outside the walls include the
-Herodian street, its shops, and the causeway.</p>
+<p><b>The surrounding city.</b> The walls, the towers beside Herod's palace, the Pool of
+Siloam, and the street that climbs from it follow Josephus and the excavations. The palace
+buildings, the Xystus, and every house and lane are conjectural: they stand for a city that
+was there and whose plan is not known. A switch on the View tab takes the city away.</p>
+<p><b>Traditional sites.</b> Gethsemane and Golgotha are shown where tradition has kept them.
+The Gospels do not say exactly where either was. The rock of Golgotha and the northern half of
+its quarry follow what has been measured under the church; the southern half is conjectural.</p>
 
 <div class="rule"></div>
 <h2 class="sec">Date</h2>
-<p>The model is set about <b><span class="sc">AD</span> 30</b>. Building had been under way since 19 <span class="sc">BC</span> and was
+<p>The model is set about <b><span class="sc">AD</span> 30</b>, on a morning in the middle of
+April, about the time of Passover, some three hours after sunrise. The barley is ripe and the grass on
+the hills is drying. Building had been under way since 19 <span class="sc">BC</span> and was
 not finished until <span class="sc">AD</span> 63—"forty and six years" of it already done when John's Gospel
 records the remark. Seven years after completion the Romans burned it, on the ninth of
 Ab, <span class="sc">AD</span> 70. The Temple buildings and porticoes were destroyed; substantial

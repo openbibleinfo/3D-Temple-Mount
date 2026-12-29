@@ -1,4 +1,4 @@
-# Headless captures: large, regenerable with ./util/capture-all.sh
+# Headless captures: large, and made again when wanted
 captures/
 
 # Legacy capture output
@@ -9,3 +9,4 @@ dist/
 
 # scratch
 *.tmp
+__pycache__/

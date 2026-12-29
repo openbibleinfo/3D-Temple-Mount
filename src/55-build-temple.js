@@ -21,7 +21,7 @@ const CT_FACE  = cu(3);
 /* The twelve steps from the Court of the Priests up to the porch, Middot 3:6.
    Taken from where they are actually built: their head is at the front face of
    the foundation, three cubits east of the porch itself, not at the porch. */
-const PORCH_STEP_W = cu(176), PORCH_STEP_E = cu(188);
+const PORCH_STEP_W = cu(EW.templeE+3), PORCH_STEP_E = PORCH_STEP_W + 12*cu(1);
 const CHEL_W   = cu(10);              // 5.25 m
 /* Middot 2:3 has the Soreg, then the Chel ten cubits broad, then the twelve
    steps. So the fence stands ten cubits clear of the FOOT of the steps, which
@@ -40,9 +40,65 @@ const AZ_RUN  = AZ_FLIGHT_N * AZ_TREAD;
 const AZ_WELL = CT_FACE + AZ_RUN;
 const AZ_WELL_HALF = cu(5) + 0.35;    // the flight is ten cubits wide, the hole a little more
 
-const AZ_GATE_X = [cu(105), cu(150), cu(200)];     // three north, three south
+const AZ_GATE_X = [cu(AZ.x0+43), cu(AZ.x0+88), cu(AZ.x0+138)];   // three north, three south
 const CW_GATE_X = cu((CW.x0+CW.x1)/2);
 const AXIS = cu(AXIS_Z);
+
+/* ------------------------------------------------------------------ *
+ *  HOW A GUARD GETS UP. Priests kept watch in rooms over the gates (Tamid 1:1;
+ *  Middot 1:5, "an upper room was built over it, where the priests kept watch
+ *  above and the Levites below"), and Josephus has the gates of the courts as
+ *  towers with rooms in them, over forty cubits high (War 5.203). Nobody says
+ *  how they were reached. Here the courts' walls, six cubits through, carry a
+ *  walk between two parapets; a stair climbs to it inside the court on the
+ *  north and another on the south, in the Azarah and in the Court of the Women;
+ *  and the walk goes in at one end of each upper room and out at the other.
+ * ------------------------------------------------------------------ */
+const WALK = { drop:0.98, para:0.50 };             // the parapet's height and thickness
+const AZ_TOP = ESP+cu(40), CW_TOP = ESP+cu(30);    // the wall heads
+const AZ_WALK = AZ_TOP-WALK.drop, CW_WALK = CW_TOP-WALK.drop;
+
+/* THE TEN GATEHOUSES, and no two alike. `half` is half the breadth and `out`
+   how far the faces stand from the wall's center line, in cubits; `up` the
+   height of the upper room and `para` of the parapet on its roof, in meters;
+   `lights` how many windows a long side has, their width and height; `hatch` or
+   `stairhead` where one comes out on the roof, as a fraction of the half-breadth
+   and the half-depth. */
+const GATEHOUSES = (()=>{
+  const sill = LEV.women, gate = {ow:cu(10), head:sill+cu(20), out:7};
+  const az = (i,side,o) => ({...gate, id:side+(i+1), x:AZ_GATE_X[i], z:side==='N'?CT.z0:CT.z1,
+    along:'x', inward:side==='N'?1:-1, walk:AZ_WALK, ...o});
+  const cw = (side,o) => ({...gate, id:'C'+side, x:CW_GATE_X, z:side==='N'?CT.z0:CT.z1,
+    along:'x', inward:side==='N'?1:-1, walk:CW_WALK, ...o});
+  return [
+    az(0,'N',{half:11, up:5.3, para:1.25, lights:[3,0.9,1.6], hatch:[-0.55,0.20]}),
+    az(1,'N',{half:12, up:6.0, para:0.80, lights:[4,0.8,1.7], stairhead:[0.50,-0.10,1]}),
+    az(2,'N',{half:11, up:5.6, para:1.05, lights:[2,1.1,1.9], hatch:[0.50,0.25]}),
+    az(0,'S',{half:11, up:5.8, para:0.85, lights:[2,1.0,1.8]}),
+    az(1,'S',{half:12, up:5.4, para:1.20, lights:[4,0.8,1.5], hatch:[0.35,-0.30]}),
+    az(2,'S',{half:11, up:6.1, para:0.95, lights:[3,1.0,1.9], stairhead:[-0.50,0.15,1]}),
+    cw('N',{half:11, up:5.2, para:1.10, lights:[3,0.9,1.7], stairhead:[0.52,0.10,1]}),
+    cw('S',{half:11, up:5.7, para:0.80, lights:[2,1.1,1.7], hatch:[-0.50,-0.25]}),
+    {id:'E', x:CT.x1, z:AXIS, along:'z', inward:-1, ow:cu(14), head:sill+cu(26), out:7, walk:CW_WALK,
+      half:14, up:7.6, para:1.15, lights:[4,0.9,1.9], hatch:[0.55,0.15]},
+    {id:'Nicanor', x:cu(AZ.x1), z:AXIS, along:'z', inward:-1, ow:cu(10), head:AZ_WALK-0.5, out:4, walk:AZ_WALK,
+      half:13, up:6.23, para:0.95, lights:[3,1.0,1.8], hatch:[-0.40,0]},
+  ];
+})();
+
+/* THE FOUR STAIRS TO THE WALK, against the inner faces of the north and south
+   walls. `foot` and `head` are where the first and last risers stand; they climb
+   west, and `land` is the far side of the landing at the head. In the Azarah
+   the only clear length is east of the last gate, from the Court of Israel to
+   that gate's own tower; in the Court of the Women it is the outer wall of the
+   two eastern corner courts, which stand open to the sky. */
+const WALL_STAIRS = [1,-1].flatMap(sg=>{
+  const z = sg>0 ? CT.z0+CT_FACE : CT.z1-CT_FACE;
+  return [ {z, sg, w:2.0, foot:cu(AZ.x1-5),  head:cu(AZ.x0+151), land:cu(AZ.x0+149), y0:LEV.israel, y1:AZ_WALK},
+           {z, sg, w:2.0, foot:cu(CW.x1-5),  head:cu(CW.x1-36),  land:cu(CW.x1-39),  y0:LEV.women,  y1:CW_WALK} ];
+});
+/* and the flight along the wall's own head from the lower walk to the higher */
+const WALK_FLIGHT = { n:26, tread:0.28, w:cu(6)-2*WALK.para, from:cu(AZ.x1)+CT_FACE };
 
 function inPrecinct(B, fn){
   B.pushT(SQ_NW[0], 0, SQ_NW[1]);
@@ -142,87 +198,200 @@ function buildSoregAndChel(B){
 /* =====================================================================
  *  the walls of the courts, and their ten gates
  * ===================================================================== */
+/* A WALL WITH OPENINGS AT ANY HEIGHT, one over another if need be, which is
+   what `wallOpen` cannot do: `holes` are {at, w, y0, y1}, `at` from the `from`
+   end. What is left under a window has a top. */
+function pierced(B,mat,layer,o){
+  const {from:[ax,az], to:[bx,bz], holes, ...rest} = o;
+  const len=Math.hypot(bx-ax,bz-az), P=t=>[lerp(ax,bx,t/len), lerp(az,bz,t/len)];
+  const cuts=[0,len, ...holes.flatMap(h=>[h.at-h.w/2, h.at+h.w/2])].sort((p,q)=>p-q);
+  for(let i=1;i<cuts.length;i++){
+    const a=cuts[i-1], b=cuts[i], m=(a+b)/2;
+    if(b-a < 1e-6) continue;
+    let y=o.y0;
+    const solid=(lo,hi)=>{ if(hi-lo > 1e-6) B.wall(mat,layer,{...rest, from:P(a), to:P(b), y0:lo, y1:hi,
+      uStart:a+(o.uStart||0), top:hi<o.y1 ? true : o.top}); };
+    for(const h of holes.filter(h=>Math.abs(h.at-m)<h.w/2).sort((p,q)=>p.y0-q.y0)){
+      solid(y,h.y0); y=Math.max(y,h.y1); }
+    solid(y,o.y1);
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ *  THE PARAPETS OF A WALK. They follow the OUTLINE of everything at one level
+ *  taken together, walls that meet and the landings where a stair comes up, so
+ *  no corner has to be thought about twice. Rectangles are [x0,x1,z0,z1].
+ *  `over` is what stands on the walk and takes the parapet's place, a gatehouse
+ *  or a taller wall; `gaps` are lengths of edge left open for a stair; `through`
+ *  is a gateway higher than the walk, which has no paving hanging across it.
+ *  Runs along x own the corners and runs along z butt against them. `outer`,
+ *  `turn` (1 at an outside corner, -1 at an inside one) and `open` are for the
+ *  stills, which miter the coping.
+ * ------------------------------------------------------------------ */
+function wallWalk(B,{walk, rects, over, gaps, through=[]}){
+  const p=WALK.para, crown=0.14, lip=0.07, belt=0.12, all=rects.concat(over);
+  const inside=(x,z)=>all.some(r=>r[0]<=x && x<=r[1] && r[2]<=z && z<=r[3]);
+  const edges=new Map(), key=(side,at)=>side+at.toFixed(3);
+  for(const [x0,x1,z0,z1] of rects)
+    for(const [side,at,lo,hi,out] of [['W',x0,z0,z1,-1],['E',x1,z0,z1,1],['N',z0,x0,x1,-1],['S',z1,x0,x1,1]]){
+      const X = side==='N'||side==='S', skip=gaps.filter(g=>g.side===side && Math.abs(g.at-at)<1e-6);
+      const cuts=[lo,hi, ...all.flatMap(r=>X?r.slice(0,2):r.slice(2)), ...skip.flatMap(g=>[g.lo,g.hi])]
+        .filter(v=>v>=lo && v<=hi).sort((a,b)=>a-b);
+      for(let i=1;i<cuts.length;i++){
+        const a=cuts[i-1], b=cuts[i], m=(a+b)/2, q=at+out*0.05;
+        if(b-a<1e-6 || (X?inside(m,q):inside(q,m)) || skip.some(g=>g.lo<=m && m<=g.hi)) continue;
+        const k=key(side,at), e=edges.get(k) || {side,at,out,X,runs:[]};
+        edges.set(k,e);
+        const last=e.runs[e.runs.length-1];
+        if(last && Math.abs(last[1]-a)<1e-6) last[1]=b; else e.runs.push([a,b]);
+      }
+    }
+  const either=(r,h)=>h[0]>=r[1] || h[1]<=r[0] || h[2]>=r[3] || h[3]<=r[2] ? [r]
+    : r[1]-r[0] > r[3]-r[2] ? [[r[0],h[0],r[2],r[3]], [h[1],r[1],r[2],r[3]]] : [[r[0],r[1],r[2],h[2]], [r[0],r[1],h[3],r[3]]];
+  for(const [x0,x1,z0,z1] of through.reduce((a,h)=>a.flatMap(r=>either(r,h)), rects))
+    B.poly('paving','base',[[x0,z0],[x1,z0],[x1,z1],[x0,z1]], walk, 1/5, 1);
+  const ends=gaps.flatMap(g=>[g.lo,g.hi].map(v=>g.side==='N'||g.side==='S'?[v,g.at]:[g.at,v]));
+  for(const {at,out,X,runs} of edges.values()) for(const [a,b] of runs.sort((p,q)=>p[0]-q[0])){
+    const pt=(s,d)=>X?[s,at+out*d]:[at+out*d,s];
+    const open=[a,b].map(v=>ends.some(e=>Math.hypot(e[0]-pt(v,0)[0], e[1]-pt(v,0)[1])<1e-3));
+    const turn=[[a,-1],[b,1]].map(([v,w],i)=>open[i] ? 0
+      : !inside(...pt(v+w*0.05,-0.05)) ? 1 : inside(...pt(v+w*0.05,0.05)) ? -1 : 0);
+    /* how far a course laid `d` proud of the face runs past the end of the face */
+    const past=(t,w,d,own)=> t===0 ? 0 : X===own ? (t>0 ? d : w+d) : (t>0 ? -w-d : -d);
+    const span=(w,d)=>[a-past(turn[0],w,d,true), b+past(turn[1],w,d,true)];
+    const body=span(p,0), cap=span(p,lip), mid=-p/2;
+    if(body[1]-body[0] > 0.02)
+      B.wall('ashlarFine','base',{as:'parapet', from:pt(body[0],mid), to:pt(body[1],mid), y0:walk,
+        y1:walk+WALK.drop-crown, thick:p, uv:1/4.8, uStart:body[0], ao:1, top:false,
+        outer:[pt(a,0),pt(b,0)], turn, open, out, crown});
+    if(cap[1]-cap[0] > 0.02)
+      B.wall('ashlarFine','base',{as:'drawn', from:pt(cap[0],mid), to:pt(cap[1],mid),
+        y0:walk+WALK.drop-crown, y1:walk+WALK.drop, thick:p+2*lip, uv:1/4.8, ao:1});
+    /* and a string course at the level of the walk */
+    const f = X ? [a-(turn[0]>0?belt:0), b+(turn[1]>0?belt:0)] : [a+(turn[0]<0?belt:0), b-(turn[1]<0?belt:0)];
+    B.wall('ashlarFine','base',{as:'drawn', from:pt(f[0],belt/2-0.02), to:pt(f[1],belt/2-0.02),
+      y0:walk-0.16, y1:walk+0.14, thick:belt+0.04, uv:1/4.8, ao:1});
+  }
+}
+
+/* A STAIR UP TO THE WALK, a solid flight against the inner face of the wall,
+   with a low curb on the open side, low enough that the treads are seen from
+   above. The landing at its head is part of the walk and is railed with it. */
+function wallStair(B,s){
+  const rise0=s.y1-s.y0, n=Math.round(rise0/0.2), rise=rise0/n, run=s.foot-s.head, tread=run/n;
+  const rail=0.36, zc=s.z+s.sg*(s.w-0.06)/2, ground=s.y0-0.6;
+  /* the masonry under the treads, a hand's breadth inside the parapet's face */
+  B.wall('ashlarFine','base',{from:[s.foot,zc], to:[s.head,zc], y0:ground, y1:s.y0-0.15, y1b:s.y1-0.15,
+    thick:s.w-0.06, uv:1/9.6, ao:1, grad:0.1, top:false});
+  for(let i=0;i<n;i++)
+    B.box('paving','base',{x:s.foot-(i+0.5)*tread, z:s.z+s.sg*(s.w-rail+0.04)/2, y:s.y0+rise*(i+1)-0.5,
+      sx:tread, sy:0.5, sz:s.w-rail+0.04, uv:0.4, ao:lerp(0.86,1,i/n), aoTop:1, skip:'B'});
+  B.wall('ashlarFine','base',{from:[s.foot,s.z+s.sg*(s.w-rail/2)], to:[s.head,s.z+s.sg*(s.w-rail/2)],
+    y0:s.y0-0.4, y0b:s.y1-0.4, y1:s.y0+rise+0.34, y1b:s.y1+0.34, thick:rail, uv:1/4.8, ao:1});
+  B.box('ashlarFine','base',{x:(s.head+s.land)/2, z:s.z+s.sg*s.w/2, y:ground, sx:s.head-s.land,
+    sy:s.y1-ground, sz:s.w, uv:1/9.6, ao:1, grad:0.1, skip:'BT'});
+}
+
+/* ------------------------------------------------------------------ *
+ *  A GATEHOUSE: a tower through which the gate passes, standing on the ground
+ *  on both sides of the wall, with a room over the gateway. It is drawn in the
+ *  wall's own terms, `s` along it and `d` across.
+ * ------------------------------------------------------------------ */
+function gatehouse(B,g){
+  const aX = g.along==='x', H=g.ow/2, W=cu(g.half), D=cu(g.out), top=g.walk+g.up;
+  const at=(s,d)=>aX ? [g.x+s,g.z+d] : [g.x+d,g.z+s];
+  const block=(s0,s1,d0,d1)=>{ const [x,z]=at((s0+s1)/2,(d0+d1)/2), a=s1-s0, b=d1-d0;
+    return {x,z, sx:aX?a:b, sz:aX?b:a}; };
+  /* The same 1/9.6 the court walls are built at. A gatehouse and a pair of jambs
+     given a scale of their own put masonry three times finer immediately beside
+     the wall they are bonded into, and the join reads as a change of material. */
+  const wall = {uv:1/9.6, ao:1};
+  const T=D-CT_FACE, t=Math.min(cu(2),D-cu(2.5)), sill=g.walk+g.up*0.40, [nL,wL,hL]=g.lights;
+  const lights=[];
+  for(let i=0;i<nL;i++) lights.push({at:W+((i+0.5)/nL-0.5)*(2*W-1.4), w:wL, y0:sill+(g.head>g.walk?1.1:0), y1:sill+(g.head>g.walk?1.1:0)+hL});
+
+  for(const sg of [-1,1]){
+    const foot = sg===g.inward ? (g.id==='Nicanor' ? LEV.israel-0.6 : LEV.women) : g.id==='Nicanor' ? LEV.women : ESP;
+    /* THE GROUND FLOOR, solid from the courts' wall out to the tower's face. The
+       opening goes right down, because what fills it is the steps outside or the
+       flight within, and a sill would be a step of three meters. */
+    pierced(B,'ashlarFine','base',{...wall, from:at(-W,sg*(CT_FACE+T/2)), to:at(W,sg*(CT_FACE+T/2)),
+      y0:foot, y1:g.walk, thick:T, grad:0.12, top:false,
+      holes:[{at:W, w:g.ow, y0:foot, y1:Math.min(g.head,g.walk)}]});
+    /* and the upper room's long walls */
+    pierced(B,'ashlarFine','base',{...wall, from:at(-W,sg*(D-t/2)), to:at(W,sg*(D-t/2)),
+      y0:g.walk, y1:top, thick:t, top:false,
+      holes:[...lights, ...(g.head>g.walk ? [{at:W, w:g.ow, y0:g.walk, y1:g.head}] : [])]});
+    for(const l of lights){                        // a sill under each light, a hood over it
+      const s=l.at-W, d=sg*(D+0.02);
+      B.box('ashlarFine','base',{...block(s-l.w/2-0.16, s+l.w/2+0.16, Math.min(d,d+sg*0.11), Math.max(d,d+sg*0.11)),
+        y:l.y0-0.15, sy:0.15, uv:0.5, ao:1});
+      B.box('ashlarFine','base',{...block(s-l.w/2-0.22, s+l.w/2+0.22, Math.min(d,d+sg*0.09), Math.max(d,d+sg*0.09)),
+        y:l.y1, sy:0.2, uv:0.5, ao:1});
+    }
+  }
+  /* THE TWO ENDS, where the walk goes in at a door and out at another */
+  const door={w:1.15, h:2.25};
+  for(const e of [-1,1]){
+    pierced(B,'ashlarFine','base',{...wall, from:at(e*(W-t/2),-(D-t)), to:at(e*(W-t/2),D-t), y0:g.walk,
+      y1:top, thick:t, top:false, holes:[{at:D-t, w:door.w, y0:g.walk, y1:g.walk+door.h}]});
+    const f=e*(W+0.02), o=e*(W+0.13);
+    B.box('ashlarFine','base',{...block(Math.min(f,o),Math.max(f,o),-door.w/2-0.28,door.w/2+0.28),
+      y:g.walk+door.h, sy:0.28, uv:0.5, ao:1});
+    B.box('paving','base',{...block(e>0?W-t:-W-0.12, e>0?W+0.12:-(W-t), -door.w/2-0.1, door.w/2+0.1),
+      y:g.walk-0.1, sy:0.16, uv:0.5, ao:1});
+  }
+  /* the dark of the room, just inside its walls and clear of the gateway */
+  const dark=(s0,s1,y0)=>B.box('shadow','base',{...block(s0,s1,-(D-t)+0.02,D-t-0.02), y:y0, sy:top-y0, uv:0.4, ao:0.07});
+  if(g.head > g.walk){
+    dark(-(W-t)+0.02, -H-0.3, g.walk+0.07); dark(H+0.3, W-t-0.02, g.walk+0.07); dark(-H-0.3, H+0.3, g.head+0.05);
+  } else dark(-(W-t)+0.02, W-t-0.02, g.walk+0.07);
+
+  /* the roof, behind a parapet set back on its cornice, and the way out on it */
+  const c=at(0,0), roof={x:c[0], z:c[1], y:top, sx:aX?2*W:2*D, sz:aX?2*D:2*W};
+  B.slabRoof('paving','roofs',{...roof, t:0.55, cornice:0.55, set:0.5, parapet:g.para, uv:0.3});
+  const up=top+0.55, on=(f)=>at(f[0]*(W-1.6), f[1]*(D-1.4));
+  if(g.hatch){
+    const [x,z]=on(g.hatch);
+    B.box('ashlarFine','roofs',{x,z,y:up,sx:aX?1.5:1.3,sy:0.34,sz:aX?1.3:1.5,uv:0.5,ao:1,skip:'B'});
+    B.box('cedar','roofs',{x,z,y:up+0.30,sx:aX?1.2:1.0,sy:0.12,sz:aX?1.0:1.2,uv:0.6,ao:1});
+  }
+  if(g.stairhead){
+    const [x,z]=on(g.stairhead), a=2.9, b=1.9, h=2.15, e=g.stairhead[2];
+    B.box('ashlarFine','roofs',{x,z,y:up,sx:aX?a:b,sy:h,sz:aX?b:a,uv:1/4.8,ao:1,grad:0.1,skip:'B'});
+    const q = aX ? [x+e*(a/2+0.01),z] : [x,z+e*(a/2+0.01)];
+    B.box('shadow','roofs',{x:q[0],z:q[1],y:up,sx:aX?0.08:0.95,sy:1.95,sz:aX?0.95:0.08,uv:0.4,ao:0.07});
+    B.slabRoof('paving','roofs',{x,z,y:up+h,sx:aX?a:b,sz:aX?b:a,t:0.24,cornice:0.16,uv:0.4});
+  }
+
+  if(g.id==='Nicanor') return;                     // whose doors are bronze, and its own
+  /* THE JAMBS STAND PROUD OF THE TOWER AND A LITTLE INSIDE THE OPENING. Flush
+     with either they share a plane with the masonry beside them, and flicker. */
+  const jIn=0.06, jd=D+0.15;
+  for(const e of [-1,1])
+    B.box('ashlarFine','base',{...block(e>0?H-jIn:-H+jIn-cu(2.4), e>0?H-jIn+cu(2.4):-H+jIn, -jd, jd),
+      y:LEV.women, sy:g.head-LEV.women, ...wall, grad:0.12});
+  /* The soffit reaches past both faces: what is over the opening is wall, and
+     `B.wall` gives a wall no underside. */
+  B.box('cedar','base',{...block(-H,H,-D-0.05,D+0.05), y:g.head-0.5, sy:0.5, uv:0.5, ao:0.82, aoBot:0.55});
+  const th=CT_FACE+0.45;
+  B.box('paving','base',{...block(-H-0.45,H+0.45,-th,th), y:LEV.women-0.5, sy:0.55, uv:0.5, ao:0.92});
+  /* THE LEAVES, hung at the jambs, back in the reveal, and MEETING in the
+     middle. A shut door is shut: at anything less than half the opening each,
+     what showed between them was whatever happened to stand behind. */
+  const lw=H-0.01, lt=0.42, dh=(g.head-LEV.women)*0.97, dd=CT_FACE*0.52*-g.inward;
+  B.box('gold','base',{...block(-0.10,0.10,dd-lt/2-0.05,dd+lt/2+0.05), y:LEV.women+0.05, sy:dh, uv:1.6, ao:1});
+  for(const e of [-1,1]){
+    const s0=e>0?H-lw:-H, leaf=(a,k,y,sy,uv)=>B.box('gold','base',{...block(s0+a, s0+lw-a, dd-lt/2-k, dd+lt/2+k), y, sy, uv, ao:1});
+    leaf(0, 0, LEV.women+0.05, dh, 0.7);
+    for(let k=1;k<=4;k++) leaf(0.175, 0.08, LEV.women+dh*k/5-0.18, 0.36, 1.6);   // rails, so a tall leaf reads
+  }
+}
+
 function buildCourtWalls(B){
   inPrecinct(B,()=>{
     const gw = cu(10), gh = cu(20);          // Middot 2:3—gateways 20 x 10
-    const azTop = ESP + cu(40);
-    const cwTop = ESP + cu(30);
-
-    /* A gatehouse over an opening. The block reaches down to the wall head, so
-       its cornice cannot float above a gap; the passage gets a lit reveal
-       through the wall's thickness; and the two gilded leaves are sized to the
-       opening they hang in and thrown back against the jambs. */
-    const gatehouse = (gx,gz,along,top,wallTop,ow,yFoot,yHead,yDoor)=>{
-      const oh = yHead - yFoot;
-      const aX = along==='x';                 // the wall runs along x
-      const th = cu(6);                       // the wall's thickness
-      const sx = aX ? ow+cu(16) : cu(14);
-      const sz = aX ? cu(14)    : ow+cu(16);
-      const y0 = Math.min(top - cu(2), wallTop - cu(1.5));
-      /* The same 1/9.6 the court walls are built at. A gatehouse block and a
-         pair of jambs given a scale of their own put masonry three times finer
-         immediately beside the wall they are bonded into, and the join reads as
-         a change of material -- which is what made the stonework flanking every
-         door look unstable, matching the wall at one gate and not at the next
-         depending on how much of each was in view. */
-      const WUV = 1/9.6;
-      B.box('ashlarFine','base',{x:gx,z:gz,y:y0,sx,sy:(top+cu(9))-y0,sz,
-                                 uv:WUV,ao:1,grad:0.1});
-      B.box('ashlarFine','roofs',{x:gx,z:gz,y:top+cu(9),sx:sx+1.5,sy:1.2,
-                                  sz:sz+1.5,uv:0.3,ao:1,aoBot:0.6});
-      const sill = yFoot;
-      /* jambs, a coffered soffit and a threshold */
-      /* THE JAMBS STAND PROUD OF THE WALL. Given exactly the wall's thickness
-         they were flush with it on both faces—two coplanar surfaces the width
-         of a jamb, at every one of the eleven gates—and the stonework beside
-         every door flickered between the two as you moved. A surround stands
-         forward of the wall it frames anyway. */
-      /* AND SIT A LITTLE INSIDE THE OPENING. Standing proud takes their side
-         faces out of the wall's, but their INNER face was still exactly on the
-         opening's edge—and that edge is where `wallOpen` caps the wall run,
-         a quad facing the same way over the whole 5.25 by 10.5 m of the reveal.
-         Two surfaces in one plane, pointing the same way, at every gate: it is
-         the flicker you get immediately left and right of a door. Six
-         centimetres in and the jamb is the reveal, with the wall's cap behind
-         it. The leaves overlap it by two, which is what a leaf does. */
-      const jd = th + 0.6, jIn = 0.06;
-      for(const sd of [-1,1])
-        B.box('ashlarFine','base',{
-          x: aX ? gx + sd*(ow/2 + cu(1.2) - jIn) : gx,
-          z: aX ? gz : gz + sd*(ow/2 + cu(1.2) - jIn),
-          y: sill, sx: aX ? cu(2.4) : jd, sy: oh, sz: aX ? jd : cu(2.4),
-          uv:WUV, ao:1, grad:0.12});
-      /* THE SOFFIT REACHES PAST BOTH WALL FACES. Set back inside the reveal at
-         th-0.5 it left a quarter-meter strip at each face with nothing over it,
-         and what is over the opening is the wall run above, which `B.wall` gives
-         no underside—so looking up at a door from outside you saw daylight in
-         a band above the wood. It projects 0.2 m now, a lintel rather than a
-         panel, and stops 0.1 m short of the jambs' own face so the two are not
-         in one plane either. */
-      B.box('cedar','base',{x:gx,z:gz,y:yHead-0.5,
-        sx: aX ? ow : th+0.4, sy:0.5, sz: aX ? th+0.4 : ow,
-        uv:0.5, ao:0.82, aoBot:0.55});
-      B.box('paving','base',{x:gx,z:gz,y:yDoor-0.5,
-        sx: aX ? ow+0.9 : th+0.9, sy:0.55, sz: aX ? th+0.9 : ow+0.9,
-        uv:0.5, ao:0.92});
-      /* The leaves: hinged at the jambs, standing back in the reveal, and
-         MEETING in the middle. At 0.45 of the opening each they left half a
-         meter of daylight down the center of every closed gate, and what
-         showed through it was whatever happened to stand behind—the Azarah
-         at one gate, a chamber wall at another, a different stone at a third.
-         A shut door is shut. */
-      const lw = ow*0.5 - 0.04, lt = 0.42, dh = yHead - yDoor;
-      for(const sd of [-1,1]){
-        const cxx = aX ? gx + sd*(ow/2 - lw/2) : gx + th*0.26;
-        const czz = aX ? gz + th*0.26 : gz + sd*(ow/2 - lw/2);
-        B.box('gold','base',{x:cxx,z:czz,y:yDoor+0.05,
-          sx: aX ? lw : lt, sy: dh*0.97, sz: aX ? lt : lw, uv:0.7, ao:1});
-        for(let k=1;k<=4;k++)                 // rails, so a tall leaf reads
-          B.box('gold','base',{x:cxx,z:czz,y:yDoor+dh*0.97*k/5-0.18,
-            sx: aX ? lw-0.35 : lt+0.16, sy:0.36,
-            sz: aX ? lt+0.16 : lw-0.35, uv:1.6, ao:1});
-      }
-    };
+    const azTop = AZ_WALK, cwTop = CW_WALK;  // the masonry stops at the walk
 
     /* --- the north and south walls --------------------------------- */
     /* North/south runs own the outer corners. End walls stop at their inner
@@ -233,7 +402,7 @@ function buildCourtWalls(B){
       /* the Azarah stretch */
       wallOpen(B,'ashlarFine','base',{
         from:[azFrom, zLine], to:[cu(AZ.x1)-cu(3), zLine], y0:ESP, y1:azTop,
-        thick:cu(6), uv:1/9.6, ao:1, grad:0.16,
+        thick:cu(6), uv:1/9.6, ao:1, grad:0.16, top:false,
         /* Twenty cubits from the threshold you cross. The Azarah floor stands
            ten cubits higher than the Chel outside, and across a difference like
            that no single opening reads as twenty cubits from both faces; hung
@@ -245,15 +414,9 @@ function buildCourtWalls(B){
       /* the Court of the Women stretch, a little lower */
       wallOpen(B,'ashlarFine','base',{
         from:[cu(AZ.x1), zLine], to:[cwTo, zLine], y0:ESP, y1:cwTop,
-        thick:cu(6), uv:1/9.6, ao:1, grad:0.16,
+        thick:cu(6), uv:1/9.6, ao:1, grad:0.16, top:false,
         openings:[{at:CW_GATE_X-cu(AZ.x1), w:gw, h:gh, sill:cu(6)}]
       });
-      for(const gx of AZ_GATE_X)
-        gatehouse(gx, zLine, 'x', azTop, azTop, gw,
-                  ESP+cu(6), ESP+cu(6)+gh, ESP+cu(6));
-      gatehouse(CW_GATE_X, zLine, 'x', cwTop, cwTop, gw,
-                ESP+cu(6), ESP+cu(6)+gh, ESP+cu(6));
-
       /* The Azarah floor stands ten cubits above the Chel, so each of its
          six gates needed its own flight inside the gatehouse. The Mishnah
          does not describe them; this is the usual reconstruction. */
@@ -297,12 +460,13 @@ function buildCourtWalls(B){
            their side faces, out to the well's own edge, where the curb takes
            over. Its top and the floor now meet edge to edge instead of
            overlapping, and neither is in the other's plane. */
-        const cIn = cu(5) - 0.05, cOut = AZ_WELL_HALF;
+        /* They begin where the tower ends: inside it the jambs line the well. */
+        const cIn = cu(5) - 0.05, cOut = AZ_WELL_HALF, cRun = AZ_RUN - cu(4);
         for(const sd of [-1,1])
           B.box('ashlarFine','base',{
             x: gx + sd*(cIn + cOut)/2,
-            z: zStart + inSgn*AZ_RUN/2,
-            y: LEV.women, sx: cOut - cIn, sy: LEV.priests-LEV.women, sz: AZ_RUN,
+            z: zStart + inSgn*(cu(4) + cRun/2),
+            y: LEV.women, sx: cOut - cIn, sy: LEV.priests-LEV.women, sz: cRun,
             uv:1/9.6, ao:0.95, grad:0.12});
       }
     }
@@ -310,18 +474,51 @@ function buildCourtWalls(B){
     /* --- the eastern wall, with the outer eastern gate ------------- */
     wallOpen(B,'ashlarFine','base',{
       from:[CT.x1, CT.z0+cu(3)], to:[CT.x1, CT.z1-cu(3)], y0:ESP, y1:cwTop,
-      thick:cu(6), uv:1/9.6, ao:1, grad:0.16,
+      thick:cu(6), uv:1/9.6, ao:1, grad:0.16, top:false,
       openings:[{at:AXIS-CT.z0-cu(3), w:cu(14), h:cu(26), sill:cu(6)}]
     });
     B.part('easternGate',{name:'The eastern gate of the Court of the Women',
-                          key:'nicanor', atLocal:[CT.x1+1, cu(30), AXIS]},()=>{
-      gatehouse(CT.x1, AXIS, 'z', cwTop+cu(4), cwTop, cu(14),
-                ESP+cu(6), ESP+cu(6)+cu(26), ESP+cu(6));
-    });
+                          key:'nicanor', atLocal:[CT.x1+1, cu(30), AXIS]},()=>
+      gatehouse(B, GATEHOUSES.find(g=>g.id==='E')));
 
     /* --- the western wall of the Azarah ---------------------------- */
     B.wall('ashlarFine','base',{from:[CT.x0,CT.z0+cu(3)],to:[CT.x0,CT.z1-cu(3)],
-      y0:ESP,y1:azTop,thick:cu(6),uv:1/9.6,caps:false,ao:1,grad:0.16});
+      y0:ESP,y1:azTop,thick:cu(6),uv:1/9.6,caps:false,ao:1,grad:0.16,top:false});
+
+    /* --- the gatehouses, the stairs, and the walk that joins them --- */
+    for(const g of GATEHOUSES) if(g.along==='x') gatehouse(B,g);
+    for(const s of WALL_STAIRS) wallStair(B,s);
+    const f=CT_FACE, xD=cu(AZ.x1), xF=WALK_FLIGHT.from, xU=xF+WALK_FLIGHT.n*WALK_FLIGHT.tread;
+    const rect=g=>{ const a=cu(g.half), d=cu(g.out); return g.along==='x' ? [g.x-a,g.x+a,g.z-d,g.z+d] : [g.x-d,g.x+d,g.z-a,g.z+a]; };
+    const land=s=>[s.land, s.head, Math.min(s.z,s.z+s.sg*s.w), Math.max(s.z,s.z+s.sg*s.w)];
+    const mouth=s=>({side:'E', at:s.head, lo:land(s)[2], hi:land(s)[3]});
+    const mouths=g=>{ const h=g.ow/2, d=cu(g.out); return g.along==='x' ? [g.x-h,g.x+h,g.z-d,g.z+d] : [g.x-d,g.x+d,g.z-h,g.z+h]; };
+    const on=y=>{ const at=GATEHOUSES.filter(g=>g.walk===y);
+      return [at.map(rect), WALL_STAIRS.filter(s=>s.y1===y), at.filter(g=>g.head>y).map(mouths)]; };
+    const dividing=[xD-f, xD+f, CT.z0-f, CT.z1+f], lines=[CT.z0,CT.z1], hw=WALK_FLIGHT.w/2;
+    {
+      const [towers,stairs,through]=on(AZ_WALK);
+      wallWalk(B,{walk:AZ_WALK, through, over:towers, rects:[...lines.map(z=>[CT.x0-f, xD-f, z-f, z+f]),
+          [CT.x0-f, CT.x0+f, CT.z0+f, CT.z1-f], dividing, ...stairs.map(land)],
+        gaps:[...stairs.map(mouth), ...lines.map(z=>({side:'E', at:xF, lo:z-hw, hi:z+hw}))]});
+    }
+    {
+      const [towers,stairs,through]=on(CW_WALK);
+      wallWalk(B,{walk:CW_WALK, through, over:[...towers,dividing], rects:[...lines.map(z=>[xF, CT.x1+f, z-f, z+f]),
+          [CT.x1-f, CT.x1+f, CT.z0+f, CT.z1-f], ...stairs.map(land)],
+        gaps:[...stairs.map(mouth), ...lines.flatMap(z=>[{side:'N', at:z-f, lo:xF, hi:xU}, {side:'S', at:z+f, lo:xF, hi:xU}])]});
+    }
+    /* and at each end of the dividing wall, ten cubits higher, the walk of the
+       lower court goes up to it by a flight along the wall's own head */
+    for(const z of lines){
+      B.stairs('paving','base',{x:xU, z, y:CW_WALK, n:WALK_FLIGHT.n, rise:(AZ_WALK-CW_WALK)/WALK_FLIGHT.n,
+        tread:WALK_FLIGHT.tread, w:WALK_FLIGHT.w, dir:'W', uv:0.4});
+      for(const sd of [-1,1]){
+        const zp=z+sd*(f-WALK.para/2);
+        B.wall('ashlarFine','base',{from:[xU,zp], to:[xF,zp], y0:CW_WALK, y1:CW_TOP, y1b:AZ_TOP,
+          thick:WALK.para, uv:1/4.8, ao:1});
+      }
+    }
   });
 }
 
@@ -447,27 +644,42 @@ function buildCourtOfWomen(B){
         }
       }
 
-      /* the gallery built round the court for the women to look down from
-         at the Feast of Tabernacles (Sukkah 5:2, Middot 2:5) */
-      const gy = LEV.women+cu(14);
-      for(const [f,t] of [[[x0+cu(41),z0+cu(1)],[x1-cu(41),z0+cu(1)]],
-                          [[x0+cu(41),z1-cu(1)],[x1-cu(41),z1-cu(1)]]]){
-        /* broken at the gate, like the columns: a balustrade run straight
-           across left a stone block lying over the doorway */
-        wallOpen(B,'ashlarFine','base',{from:f,to:t,y0:gy,y1:gy+0.9,thick:cu(4),
-          uv:0.3,ao:1,top:true,
-          openings:[{at:CW_GATE_X-f[0], w:cu(10)+1.8, h:0.9}]});
-        const L=Math.hypot(t[0]-f[0],t[1]-f[1]), n=Math.round(L/3.4);
-        for(let i=0;i<=n;i++){
-          const q=i/n;
-          const px=lerp(f[0],t[0],q);
-          /* The gallery runs the length of the court, and the court's north
-             and south gates are in the middle of that length, so a column
-             landed square in each doorway. A colonnade steps round an
-             opening; it does not stand in it. */
-          if(Math.abs(px-CW_GATE_X) < cu(5)+0.9) continue;
-          B.column({mat:'marble',x:px,z:lerp(f[1],t[1],q),
-            y:LEV.women,d:0.72,h:cu(14),order:'ionic',seg:10,uvU:0.5});
+      /* THE GALLERY for the women to look down from at the Feast of Tabernacles
+         (Sukkah 5:2, Middot 2:5): boards on beams, out from the wall's own face,
+         on columns under the front edge. It stops at the towers of the two side
+         gates, whose doors are higher than its floor, and each of the four
+         lengths has a stair of its own down the outside of the corner court. */
+      const deck=0.21, deep=cu(5), gy=LEV.women+cu(14), cwg=GATEHOUSES.find(g=>g.id==='CN'), gap=1.35;
+      for(const sg of [1,-1]) for(const e of [-1,1]){
+        const f = sg>0 ? z0+CT_FACE : z1-CT_FACE;                    // the wall's inner face
+        const near=CW_GATE_X+e*cu(cwg.half), far=e<0 ? x0+cu(41) : x1-cu(41), dir=Math.sign(near-far);
+        const a=Math.min(near,far), b=Math.max(near,far), xm=(a+b)/2, L=b-a, front=f+sg*deep;
+        B.box('cedar','base',{as:'balcony', x:xm, z:f+sg*deep/2, y:gy-0.06, sx:L, sy:deck+0.06, sz:deep,
+          uv:0.5, ao:1, aoBot:0.6, front:sg, mouth:[Math.min(far,far+dir*gap), Math.max(far,far+dir*gap)]});
+        B.box('cedar','base',{as:'drawn', x:xm, z:front-sg*0.37, y:gy-0.36, sx:L, sy:0.30, sz:0.30, uv:0.5, ao:0.9});
+        /* the rail, open at the head of the stair */
+        const r0=Math.min(near,far+dir*gap), r1=Math.max(near,far+dir*gap), rail=(y,h)=>
+          B.box('cedar','base',{as:'drawn', x:(r0+r1)/2, z:front-sg*0.11, y:gy+y, sx:r1-r0, sy:h, sz:0.10, uv:0.6, ao:1});
+        rail(1.16,0.10); rail(0.72,0.06); rail(0.32,0.07);
+        const nP=Math.round((r1-r0)/1.6);
+        for(let i=0;i<=nP;i++)
+          B.box('cedar','base',{as:'drawn', x:lerp(r0+0.05,r1-0.05,i/nP), z:front-sg*0.11, y:gy+deck, sx:0.10, sy:1.0, sz:0.10, uv:0.6, ao:1});
+        const nC=Math.round(L/3.4);
+        for(let i=0;i<=nC;i++)
+          B.column({mat:'marble',x:lerp(a+0.5,b-0.5,i/nC),z:front-sg*0.37,y:LEV.women,d:0.72,
+            h:cu(14)-0.36,order:'ionic',seg:10,uvU:0.5});
+        /* its stair, of timber */
+        const n=36, rise=(gy+deck-LEV.women)/n, tread=0.25, xs=far+dir*gap/2, w=gap-0.16;
+        const zAt=k=>front+sg*(n-k)*tread;
+        for(let k=0;k<n-1;k++)
+          B.box('cedar','base',{x:xs, z:zAt(k+0.5), y:LEV.women+rise*(k+1)-0.06, sx:w-0.1, sy:0.06, sz:tread+0.03, uv:0.6, ao:1});
+        for(const q of [-1,1]){
+          const x=xs+q*(w/2-0.05), run={from:[x,zAt(0)], to:[x,zAt(n)]}, y1=gy+deck;
+          B.wall('cedar','base',{as:'timber', ...run, y0:LEV.women-0.30, y0b:y1-0.42, y1:LEV.women+0.08, y1b:y1-0.04, thick:0.09, uv:0.5, ao:1});
+          if(q!==dir) continue;                                      // a rail on the open side
+          B.wall('cedar','base',{as:'timber', ...run, y0:LEV.women+rise+0.86, y0b:y1+0.86, y1:LEV.women+rise+0.95, y1b:y1+0.95, thick:0.08, uv:0.5, ao:1});
+          for(let k=0;k<n;k+=5)
+            B.box('cedar','base',{x, z:zAt(k+0.5), y:LEV.women+rise*(k+1)-0.05, sx:0.07, sy:0.95, sz:0.07, uv:0.6, ao:1});
         }
       }
 
@@ -490,7 +702,7 @@ function buildCourtOfWomen(B){
  * ===================================================================== */
 function buildNicanor(B){
   inPrecinct(B,()=>{
-    const gx=cu(AZ.x1);
+    const gx=cu(AZ.x1), g=GATEHOUSES.find(q=>q.id==='Nicanor');
     B.part('nicanor',{name:INFO.nicanor.n, key:'nicanor',
                       atLocal:[gx+2, LEV.israel+cu(24), AXIS]},()=>{
       /* The dividing wall between the two courts, with the gate in it. It is
@@ -506,22 +718,27 @@ function buildNicanor(B){
          with the Azarah flickered from outside. Half a meter proud reads as the
          buttress such a step in height wants anyway. */
       wallOpen(B,'ashlarFine','base',{
-        from:[gx,CT.z0-cu(3)-0.5], to:[gx,CT.z1+cu(3)+0.5], y0:ESP, y1:ESP+cu(40),
-        thick:cu(6), uv:1/9.6, ao:1, grad:0.16,
-        openings:[{at:AXIS-(CT.z0-cu(3)-0.5), w:cu(10), h:cu(40), sill:LEV.israel-ESP}]
+        from:[gx,CT.z0-cu(3)-0.5], to:[gx,CT.z1+cu(3)+0.5], y0:ESP, y1:AZ_WALK,
+        thick:cu(6), uv:1/9.6, ao:1, grad:0.16, top:false,
+        openings:[{at:AXIS-(CT.z0-cu(3)-0.5), w:cu(10), h:g.head-LEV.israel, sill:LEV.israel-ESP}]
       });
-      /* the gatehouse: Josephus makes this gate fifty cubits high with
-         doors of forty, and of Corinthian bronze */
-      B.box('ashlarFine','base',{x:gx,z:AXIS,y:ESP+cu(38),sx:cu(14),sy:cu(12),
-        sz:cu(26),uv:0.2,ao:1,grad:0.1});
-      B.box('ashlarFine','roofs',{x:gx,z:AXIS,y:ESP+cu(50),sx:cu(16),sy:1.3,sz:cu(28),
-        uv:0.26,ao:1,aoBot:0.6});
-      /* The doors themselves, of Corinthian brass, standing open. Josephus
-         makes them forty cubits—at that size a bare leaf reads as a sheet of
-         polished metal, so each is panelled with rails and stiles, which is
-         also how large ancient doors were actually built up. */
+      /* The gatehouse stands a cubit proud of the wall on each face and no more:
+         the fifteen steps come out of it on one side, and on the other the Court
+         of Israel is only eleven cubits deep. Josephus makes this gate fifty
+         cubits high, with doors of forty, and of Corinthian bronze (War 5.204);
+         the tower is fifty, and the doors as tall as it leaves room for. */
+      gatehouse(B,g);
+      for(const sd of [-1,1]){                       // the ends of the wall, outside the walk's parapet
+        const a=AXIS+sd*(AXIS-CT.z0+cu(3)), b=a+sd*0.5;
+        B.poly('ashlarFine','base',[[gx-cu(3),Math.min(a,b)],[gx+cu(3),Math.min(a,b)],
+          [gx+cu(3),Math.max(a,b)],[gx-cu(3),Math.max(a,b)]], AZ_WALK, 1/4.8, 1);
+      }
+      B.box('cedar','base',{x:gx,z:AXIS,y:g.head-0.5,sx:cu(8)+0.1,sy:0.5,sz:cu(10),uv:0.5,ao:0.82,aoBot:0.55});
+      /* The doors themselves, of Corinthian brass. At this size a bare leaf
+         reads as a sheet of polished metal, so each is panelled with rails and
+         stiles, which is also how large ancient doors were actually built up. */
       for(const sd of [-1,1]){
-        const dz = AXIS + sd*cu(2.6), dw = cu(4.6), dh = cu(40)*0.92;
+        const dz = AXIS + sd*cu(2.5), dw = cu(4.95), dh = g.head-0.55-LEV.israel;     // shut: the leaves meet
         B.box('bronze','base',{x:gx+cu(3.2), z:dz, y:LEV.israel,
           sx:0.5, sy:dh, sz:dw, uv:0.9, ao:1});
         /* five raised rails across each leaf, and a stile up each edge */
@@ -539,6 +756,8 @@ function buildNicanor(B){
          with the Court of Israel's floor, and the innermost ring reaches a
          cubit inside that floor's western edge, so the two fought in a band
          across the whole width of the gate. */
+      B.box('marbleFloor','base',{x:gx+cu(0.5)-0.2, z:AXIS, y:LEV.israel-0.5, sx:cu(1)+0.4, sy:0.53,
+        sz:cu(10), uv:0.55, ao:0.95});                                  // the threshold under the doors
       B.ringStairs('marbleFloor','base',{x:gx+cu(1), z:AXIS, y:LEV.women,
         n:15, rise:(LEV.israel-LEV.women+0.03)/15, tread:cu(1), rInner:cu(4),
         seg:26, uv:0.55});
@@ -604,35 +823,44 @@ function buildAzarah(B){
           B.box('ashlarFine','base',{x:gx+sd*(wHalf+0.2), z:(za+zb)/2, y:LEV.priests-0.45,
             sx:0.4, sy:0.5, sz:zb-za, uv:0.5, ao:1, skip:'B'});
 
-    /* ---- the six chambers, three north and three south ------------ */
-    const chambers=[
-      [ 'north', cu(78),  'Chamber of Salt' ],
-      [ 'north', cu(100), 'Chamber of Parvah' ],
-      [ 'north', cu(122), "Rinsers' Chamber" ],
-      [ 'south', cu(78),  'Wood Chamber' ],
-      [ 'south', cu(100), 'Chamber of the Exile' ],
-      [ 'south', cu(122), 'Chamber of Hewn Stone' ],
-    ];
-    for(const [side,cx,nm] of chambers){
-      const w=cu(18), d=cu(14);
-      const cz = side==='north' ? z0+d/2+cu(3) : z1-d/2-cu(3);
-      B.box('ashlarFine','base',{x:cx,z:cz,y:LEV.priests,sx:w,sy:cu(16),sz:d,
-        uv:0.22,ao:1,grad:0.12,skip:'B'});
-      B.slabRoof('paving','roofs',{x:cx,z:cz,y:LEV.priests+cu(16),sx:w,sz:d,
-        t:0.4,cornice:0.4,parapet:0.7,uv:0.24});
-    }
+    /* ---- the six chambers, three north and three south ------------
+       Set between the towers of the gates, west of the porch, each with a door
+       on the court. The Rinsers' Chamber had a stair up to the roof of the
+       Chamber of Parvah (Middot 5:3), so those two stand together. */
+    const room=({x,z,w,d,h,door,roof})=>{
+      const t=cu(1.5), y=LEV.priests, run={y0:y, y1:y+h, thick:t, uv:0.22, ao:1, grad:0.12, top:false};
+      for(const sg of [-1,1]){
+        const zf=z+sg*(d-t)/2, S=sg===door;
+        pierced(B,'ashlarFine','base',{...run, from:[x-w/2,zf], to:[x+w/2,zf], holes:S ? [
+          {at:w/2, w:cu(3), y0:y, y1:y+cu(6)}, ...[-1,1].map(k=>({at:w/2+k*w*0.3, w:0.8, y0:y+cu(8), y1:y+cu(11)}))] : []});
+        B.wall('ashlarFine','base',{...run, from:[x+sg*(w-t)/2,z-d/2+t], to:[x+sg*(w-t)/2,z+d/2-t]});
+      }
+      B.box('shadow','base',{x,z,y:y+0.02,sx:w-2*t-0.04,sy:h-0.02,sz:d-2*t-0.04,uv:0.4,ao:0.07});
+      B.slabRoof('paving','roofs',{x,z,y:y+h,sx:w,sz:d,t:0.4,cornice:0.4,parapet:roof,uv:0.24});
+    };
+    for(const [side,xc,wc,h,para] of [
+      [ 1, AZ.x0+10.5, 13, 15,  0.7],  // the Rinsers' Chamber
+      [ 1, AZ.x0+24.5, 13, 16,  0.9],  // the Chamber of Parvah
+      [ 1, AZ.x0+65.5, 18, 15,  0.6],  // the Chamber of Salt
+      [-1, AZ.x0+10.5, 13, 14,  0.8],  // the Wood Chamber
+      [-1, AZ.x0+24.5, 13, 15,  0.6],  // the Chamber of the Exile
+      [-1, AZ.x0+65.5, 18, 17,  0.9],  // the Chamber of Hewn Stone
+    ]) room({x:cu(xc), z:side>0 ? z0+CT_FACE+cu(7) : z1-CT_FACE-cu(7), w:cu(wc), d:cu(14), h:cu(h), door:side, roof:para});
     /* The Chamber of the Hearth, where the priests on duty slept. Middot 1:5
-       names the third northern gate the Gate of the Chamber of the Hearth, so
-       it belongs directly behind that gate—but BEHIND it. Set out from the
-       courts' center line it reached three cubits into the wall and filled the
-       upper half of that one gateway with blind masonry, which is why one door
-       of the three had stonework over it that the others did not. Its face now
-       stands on the wall's inner surface. */
-    const hearthZ = z0 + CT_FACE + cu(10);
-    B.box('ashlarFine','base',{x:cu(150),z:hearthZ,y:LEV.priests,sx:cu(24),
-      sy:cu(18),sz:cu(20),uv:0.22,ao:1,grad:0.12,skip:'B'});
-    B.slabRoof('paving','roofs',{x:cu(150),z:hearthZ,y:LEV.priests+cu(18),
-      sx:cu(24),sz:cu(20),t:0.45,cornice:0.45,parapet:0.8,uv:0.24});
+       names a northern gate for it, and 1:7 gives it two doors, one to the Chel
+       and one to the Azarah: the way in through that gate goes through the
+       chamber. So it is a hall, open to the gate behind it, with its own door on
+       the court. It stands BEHIND the wall: set out from the wall's center line
+       it filled the upper half of the gateway with blind masonry. */
+    {
+      const x=AZ_GATE_X[1], w=cu(28), d=cu(20), t=cu(2), y=LEV.priests, h=cu(18), zn=z0+CT_FACE;
+      const run={y0:y, y1:y+h, thick:t, uv:0.22, ao:1, grad:0.12, top:false};
+      for(const sd of [-1,1])
+        B.wall('ashlarFine','base',{...run, from:[x+sd*(w-t)/2,zn], to:[x+sd*(w-t)/2,zn+d-t]});
+      pierced(B,'ashlarFine','base',{...run, from:[x-w/2,zn+d-t/2], to:[x+w/2,zn+d-t/2], holes:[
+        {at:w/2, w:cu(6), y0:y, y1:y+cu(11)}, ...[-1,1].map(k=>({at:w/2+k*cu(8), w:1.0, y0:y+cu(9), y1:y+cu(13)}))]});
+      B.slabRoof('paving','roofs',{x, z:zn+d/2, y:y+h, sx:w, sz:d, t:0.45, cornice:0.45, parapet:0.8, uv:0.24});
+    }
 
     /* ---- THE ALTAR—Middot 3:1 ----------------------------------- */
     B.part('altar',{name:INFO.altar.n, key:'altar',
@@ -643,7 +871,7 @@ function buildAzarah(B){
         B.box('ashlarFine','base',{x:cx,z:cz,y,sx:cu(t.side),sy:cu(t.rise),
           sz:cu(t.side),uv:0.34,ao:1,grad:0.10,skip:'TB'});
         /* the molded set-back at each stage */
-        B.box('ashlarFine','base',{x:cx,z:cz,y:y+cu(t.rise)-0.12,sx:cu(t.side)+0.2,
+        B.box('ashlarFine','base',{as:'ledge', x:cx,z:cz,y:y+cu(t.rise)-0.12,sx:cu(t.side)+0.2,
           sy:0.14,sz:cu(t.side)+0.2,uv:0.5,ao:1});
         y+=cu(t.rise);
       }
@@ -655,11 +883,11 @@ function buildAzarah(B){
         B.box('ashlarFine','base',{x:cx+sx*cu(12.5),z:cz+sz*cu(12.5),y:y-cu(1),
           sx:cu(1),sy:cu(2),sz:cu(1),uv:1,ao:1,skip:'B'});
       /* the wood pile, and the fire that never went out */
-      B.box('cedar','base',{x:cx,z:cz,y:y+0.05,sx:cu(14),sy:0.9,sz:cu(14),
+      B.box('cedar','base',{as:'woodpile', x:cx,z:cz,y:y+0.05,sx:cu(14),sy:0.9,sz:cu(14),
         uv:0.6,ao:0.9,skip:'B'});
       /* a bed of embers, not a lid: at 13 cubits square this read as a flat
          glowing pad covering the whole hearth */
-      B.box('fire','base',{x:cx,z:cz,y:y+0.84,sx:cu(9),sy:0.2,sz:cu(9),
+      B.box('fire','base',{as:'embers', x:cx,z:cz,y:y+0.84,sx:cu(9),sy:0.2,sz:cu(9),
         uv:0.5,ao:1,skip:'B'});
       /* the cones that used to stand here are gone: the flames are billboards
          now (see PUFFS). What stays is the bed of embers they rise from. */
@@ -692,8 +920,8 @@ function buildAzarah(B){
 
     /* ---- the slaughtering floor, north of the altar—Middot 5:2 --- */
     B.part('shambles',{name:'The slaughtering floor', key:'altar',
-                       atLocal:[cu(211), LEV.priests+2, AXIS-cu(26)]},()=>{
-      const cx=cu(211);
+                       atLocal:[cu((ALTAR.x0+ALTAR.x1)/2), LEV.priests+2, AXIS-cu(26)]},()=>{
+      const cx=cu((ALTAR.x0+ALTAR.x1)/2);
       let z = AXIS - cu(16) - cu(SHAMBLES.toRings);
       /* twenty-four rings set in the pavement */
       for(let i=0;i<6;i++) for(let j=0;j<4;j++){
@@ -704,11 +932,11 @@ function buildAzarah(B){
       /* MEASURED FROM THE ROWS OF RINGS, NOT FROM THEIR NUMBER. Four rows three
          cubits apart is nine cubits; stepping back cu(24) instead put the tables
          and the flaying rail nineteen cubits north of where the rings end, and
-         the rail landed at cubit 106.5—inside the flight that climbs out of
-         the middle northern gate, which runs ten cubits into the court and ends
-         at 108. Its posts stood on the treads, and the tables' northern edge
+         the rail landed 11.5 cubits from the wall's line—inside the flight that
+         climbs out of the middle northern gate, which ends 13 cubits from it.
+         Its posts stood on the treads, and the tables' northern edge
          came within a hand's breadth of the top step. The group sits four cubits
-         further south now—the rail at 110.5 and the tables at 114.5, which
+         further south now—the rail at 15.5 cubits and the tables at 19.5, which
          still fills the court's northern half. Four and not the two that clear
          the treads: a priest coming up out of that gate has to walk out of it,
          and at two he stepped off the top tread into the rail. */
@@ -737,7 +965,7 @@ function buildAzarah(B){
        the south" (Middot 3:6). The twenty-two cubits of that gap are not all
        free: the twelve steps up to the porch take the western twelve of them,
        so the laver goes in the eastern ten, clear of the steps. ---------- */
-    const lavX = cu(191.5);
+    const lavX = cu(ALTAR.x0-3.5);
     B.cyl('bronze','base',{x:lavX, z:AXIS+cu(7), y:LEV.priests,
       r0:cu(2.2), r1:cu(2.6), h:cu(3), seg:18, capTop:true, uvU:0.5, uvV:0.5, ao:1});
     B.cyl('bronze','base',{x:lavX, z:AXIS+cu(7), y:LEV.priests+cu(3),
@@ -764,14 +992,14 @@ function buildSanctuary(B){
        three cubits of it are left exposed between the head of the twelve steps
        and the face of the porch, and skipped they were a hole straight down
        into the foundation at the one place everyone arriving looks. */
-    B.box('ashlarFine','base',{x:cu(166), z:AXIS,
+    B.box('ashlarFine','base',{x:cu(EW.templeE-7), z:AXIS,
       y:LEV.priests, sx:cu(20), sy:cu(6), sz:cu(HOUSE_FRONT_W)+cu(2),
       uv:0.2, ao:1, grad:0.12});
     B.box('ashlarFine','base',{x:(cu(H.outerW.w)+cu(H.porch.w))/2, z:AXIS,
       y:LEV.priests, sx:cu(84)+cu(2), sy:cu(6), sz:cu(HOUSE_BODY_W)+cu(2),
       uv:0.2, ao:1, grad:0.12, skip:'T'});
 
-    B.stairs('marbleFloor','base',{x:cu(176)+12*cu(1), z:AXIS,
+    B.stairs('marbleFloor','base',{x:PORCH_STEP_E, z:AXIS,
       y:LEV.priests, n:12, rise:cu(0.5), tread:cu(1), w:cu(60), dir:'W', uv:0.55});
 
     /* =============== the porch block, gilded =================== */
@@ -813,7 +1041,7 @@ function buildSanctuary(B){
         seg:8, uvU:1, uvV:1, ao:1});
       B.pushT(pe+0.55, vy, AXIS); B.pushRotZ(Math.PI/2);
       B.cyl('gold','sanct',{x:0,z:0,y:-cu(9),r0:0.11,r1:0.11,h:cu(18),seg:8,
-        uvU:1,uvV:1,ao:1});
+        capTop:true,capBot:true,uvU:1,uvV:1,ao:1});
       B.pop(); B.pop();
       const rnd=mulberry32(917);
       for(let i=0;i<11;i++){
@@ -823,7 +1051,7 @@ function buildSanctuary(B){
         for(let k=0;k<5;k++){
           const r=0.30*(1-k/6);
           B.cyl('gold','sanct',{x:pe+0.55,z:cz,y:vy-0.15-k*(cl/5),r0:r,r1:r*0.8,
-            h:cl/5,seg:7,uvU:1.6,uvV:1.6,ao:1});
+            h:cl/5,seg:7,capTop:k===0,capBot:true,uvU:1.6,uvV:1.6,ao:1});
         }
         /* a leaf or two */
         B.box('gold','sanct',{x:pe+0.5,z:cz+cu(0.7),y:vy-0.1,sx:0.1,sy:0.42,sz:0.42,
@@ -858,12 +1086,12 @@ function buildSanctuary(B){
          beam the four spread across the front the way the Bar Kokhba coins
          show them, rather than crowding the doorway. */
       for(const zc of [AXIS-cu(32), AXIS-cu(18), AXIS+cu(18), AXIS+cu(32)])
-        B.column({mat:'gold', layer:'sanct', x:cu(174.6), z:zc, y:yF, d:colD,
+        B.column({mat:'gold', layer:'sanct', x:cu(EW.templeE+1.6), z:zc, y:yF, d:colD,
                   h:colH, order:'corinthian', seg:20, flutes:24, uvU:0.3});
       /* the entablature and cornice they carry, returned against the wall */
-      B.box('gold','sanct',{x:cu(174.4), z:AXIS, y:yF+colH, sx:colD*1.85,
+      B.box('gold','sanct',{as:'architrave', x:cu(EW.templeE+1.4), z:AXIS, y:yF+colH, sx:colD*1.85,
         sy:cu(3.4), sz:cu(70), uv:0.4, ao:1, aoBot:0.7});
-      B.box('gold','sanct',{x:cu(174.8), z:AXIS, y:yF+colH+cu(3.4), sx:colD*2.3,
+      B.box('gold','sanct',{as:'cornice', x:cu(EW.templeE+1.8), z:AXIS, y:yF+colH+cu(3.4), sx:colD*2.3,
         sy:cu(2.0), sz:cu(72), uv:0.45, ao:1, aoBot:0.8});
     });
 
@@ -888,6 +1116,17 @@ function buildSanctuary(B){
           sy:yT-yF, sz:z1-z0, uv:1/9.6, ao:1, grad:0.14});
       B.box('ashlarWhite','sanct',{x:(de+dw)/2, z:AXIS, y:yF+cu(20), sx:de-dw,
         sy:yT-yF-cu(20), sz:cu(10), uv:1/9.6, ao:1, grad:0.1});
+      B.poly('marbleFloor','sanct',[[dw,AXIS-cu(5)],[de,AXIS-cu(5)],
+        [de,AXIS+cu(5)],[dw,AXIS+cu(5)]], yF+0.05, 1/4, 0.86);          // its threshold, as deep as the wall
+      /* The side of it that faces the porch is gilded: the inner gate was "all
+         over covered with gold, as was its whole wall about it" (War 5.210). So
+         the plate runs the full width of the porch and up to its ceiling. */
+      const leaf=0.10, lx=de+leaf/2;
+      for(const [z0,z1] of [[bodyZ0, AXIS-cu(5)],[AXIS+cu(5), bodyZ1]])
+        B.box('gold','sanct',{x:lx, z:(z0+z1)/2, y:yF, sx:leaf, sy:cu(50),
+          sz:z1-z0, uv:0.5, ao:1, grad:0.12});
+      B.box('gold','sanct',{x:lx, z:AXIS, y:yF+cu(20), sx:leaf, sy:cu(30),
+        sz:cu(10), uv:0.5, ao:1, grad:0.1});
       /* its four doors, two outer and two inner, plated with gold */
       for(const s of [-1,1]){
         B.box('gold','sanct',{x:de-0.3, z:AXIS+s*cu(2.4), y:yF, sx:0.4,
@@ -903,7 +1142,7 @@ function buildSanctuary(B){
          doors, and is seen from outside through the open porch archway. It is
          sized to the doorway, as Josephus says: 20 x 10 cubits by Middot 4:1,
          which Josephus gives instead as 55 x 16. */
-      B.box('veil','sanct',{x:de+0.28, z:AXIS, y:yF, sx:0.13,
+      B.box('veil','sanct',{as:'curtain', x:de+0.28, z:AXIS, y:yF, sx:0.13,
         sy:cu(20.6), sz:cu(10.6), uv:0.14, ao:1, grad:0.22});
 
       /* a string course marking the head of the cells at forty cubits,
@@ -915,7 +1154,7 @@ function buildSanctuary(B){
 
       /* the mesibbah—the winding stair that rose from the northeast
          corner to the roof and the upper chamber (Middot 4:5) */
-      B.box('ashlarWhite','sanct',{x:cu(146), z:bodyZ0-cu(2.4), y:yF, sx:cu(16),
+      B.box('ashlarWhite','sanct',{x:cu(EW.templeE-27), z:bodyZ0-cu(2.4), y:yF, sx:cu(16),
         sy:cu(62), sz:cu(5), uv:0.24, ao:1, grad:0.14});
 
       /* ---- the roofs, and the golden spikes against the birds ---- */
@@ -947,7 +1186,7 @@ function buildSanctuary(B){
        is on and is never cut, so that the menorah is not sliced off with
        the wall it stands against. */
     B.part('hekhal',{name:INFO.hekhal.n, key:'hekhal',
-                     atLocal:[cu(131), yF+cu(20), AXIS]},()=>{
+                     atLocal:[cu((H.hekhal.e+H.hekhal.w)/2), yF+cu(20), AXIS]},()=>{
       /* the floor of the Holy Place and the Holy of Holies */
       B.poly('cedar','sanct',[[cu(H.debir.w),hekZ0],[cu(H.hekhal.e),hekZ0],
         [cu(H.hekhal.e),hekZ1],[cu(H.debir.w),hekZ1]], yF+0.04, 1/4, 1.0);
@@ -977,7 +1216,7 @@ function buildSanctuary(B){
 
       /* the menorah on the south, the table on the north, the golden
          altar of incense between them before the veil */
-      const fx=cu(122);
+      const fx=cu(H.hekhal.w+11);
       /* --- the seven-branched lampstand --- */
       B.pushT(fx, yF+0.06, AXIS+cu(4.4));
       B.cyl('gold','interior',{x:0,z:0,y:0,r0:0.30,r1:0.20,h:0.22,seg:14,
@@ -1019,14 +1258,15 @@ function buildSanctuary(B){
       for(const s of [-1,1]) for(const q of [-1,1])
         B.cyl('gold','interior',{x:s*(cu(1)-0.07),z:q*(cu(0.5)-0.07),y:0,r0:0.05,
           r1:0.04,h:0.72,seg:8,uvU:2,uvV:2,ao:1});
-      /* twelve loaves, in two piles of six */
+      /* twelve loaves, in two piles of six, with air between them: Menahot 11:6
+         lays them on rods so that they will not go moldy */
       for(const s of [-1,1]) for(let k=0;k<6;k++)
-        B.box('plaster','interior',{x:s*cu(0.5),z:0,y:0.93+k*0.055,sx:cu(0.8),
-          sy:0.055,sz:cu(0.7),uv:1.5,ao:1});
+        B.box('plaster','interior',{x:s*cu(0.5),z:0,y:0.945+k*0.066,sx:cu(0.8)-(k%2)*0.02,
+          sy:0.046,sz:cu(0.7)-((k+1)%2)*0.02,uv:1.5,ao:1});
       B.pop();
 
       /* --- the golden altar of incense, before the veil --- */
-      B.pushT(cu(115), yF+0.06, AXIS);
+      B.pushT(cu(H.hekhal.w+4), yF+0.06, AXIS);
       B.box('gold','interior',{x:0,z:0,y:0,sx:cu(1),sy:cu(2),sz:cu(1),uv:1,ao:1});
       B.box('gold','interior',{x:0,z:0,y:cu(2),sx:cu(1.2),sy:0.09,sz:cu(1.2),
         uv:1.2,ao:1});
@@ -1040,7 +1280,7 @@ function buildSanctuary(B){
 
     /* --- the Holy of Holies, and the two veils one cubit apart --- */
     B.part('debir',{name:INFO.debir.n, key:'debir',
-                    atLocal:[cu(100), yF+cu(14), AXIS]},()=>{
+                    atLocal:[cu(HOH_X), yF+cu(14), AXIS]},()=>{
       B.box('veil','sanct',{x:cu(H.traksin.e)-0.09, z:AXIS, y:yF, sx:0.12,
         sy:cu(40)-0.7, sz:hekZ1-hekZ0, uv:0.1, ao:1, grad:0.3});
       B.box('veil','sanct',{x:cu(H.traksin.w)+0.09, z:AXIS, y:yF, sx:0.12,
@@ -1048,9 +1288,10 @@ function buildSanctuary(B){
       /* the floor of the innermost room, and nothing standing on it */
       B.poly('cedar','sanct',[[cu(H.debir.w),hekZ0],[cu(H.debir.e),hekZ0],
         [cu(H.debir.e),hekZ1],[cu(H.debir.w),hekZ1]], yF+0.06, 1/3, 0.92);
-      /* es-Sakhra: the rock the floor is laid over */
-      B.box('rock','sanct',{x:cu(100),z:AXIS,y:yF-0.5,sx:cu(11),sy:0.5,
-        sz:cu(11),uv:0.4,ao:0.6});
+      /* es-Sakhra, the rock the floor is laid over. Its top comes through by
+         three fingers, which is what Yoma 5:2 says of the stone in this room. */
+      B.box('rock','sanct',{as:'outcrop', x:cu(HOH_X),z:AXIS,y:yF-0.5,sx:cu(11),sy:0.61,
+        sz:cu(11),proud:0.05,uv:0.4,ao:0.6});
     });
   });
 }
@@ -1069,6 +1310,7 @@ function toPrecinct(x,z){
   _pl[1]=dx*V_SOUTH[0]+dz*V_SOUTH[1];
   return _pl;
 }
+const STOA_NORTH = PLAT.SW[1]-STOA.inset-STOA.aisleS-STOA.nave-STOA.aisleN;       // where the Stoa's pavement begins
 function groundHeightAt(x,z){
   const p=toPrecinct(x,z), px=p[0], pz=p[1];
   const inCourts = px>CT.x0 && px<CT.x1 && pz>CT.z0 && pz<CT.z1;
@@ -1103,7 +1345,9 @@ function groundHeightAt(x,z){
       if(half < 16) return LEV.priests +
         cu(half < 13 ? 10 : half < 14 ? 9 : half < 15 ? 6 : 1);
 
-      return px > cu(EW.israelW) ? LEV.israel : LEV.priests;
+      /* the Court of Israel, and the duchan's three steps along its west side */
+      const st = Math.ceil(EW.israelW+3-px/CUBIT);
+      return st > 3 ? LEV.priests : LEV.israel+(st > 0 ? cu(2.5)/3*st : 0);
     }
     return LEV.women;                          // the Court of the Women
   }
@@ -1117,23 +1361,27 @@ function groundHeightAt(x,z){
     if(o < band) return lerp(LEV.women, ESP, o/band);
     return ESP;
   }
-  /* the southern staircase, outside the wall */
-  const stairRun = SOUTH_STAIR.n*(SOUTH_STAIR.treadA+SOUTH_STAIR.treadB)/2;
-  const plazaY = HULDAH_SILL - SOUTH_STAIR.rise*SOUTH_STAIR.n;
-  if(z > PLAT.SW[1] && z < PLAT.SW[1]+stairRun+46 &&
-     Math.abs(x-SOUTH_STAIR.cx) < SOUTH_STAIR.wTot/2 + 18){
-    const t=clamp((z-(PLAT.SW[1]+2.4))/stairRun,0,1);
-    return lerp(HULDAH_SILL, plazaY, t);
-  }
+  /* the southern staircase, outside the wall, and all that goes with it */
+  const so = southFloorAt(x,z);
+  if(so !== null) return so;
   /* the fortress and its stairs stand over the esplanade at its northwest
      corner, so they are tested before the platform claims the ground */
   const ant = antoniaFloorAt(x,z);
   if(ant !== null) return ant;
-  if(outsidePlatform(x,z) < -1.5) return ESP;
-  /* the decks you can walk out on: the causeway to Olivet and Wilson's, both
-     of which used to drop you through the roadway onto the valley floor */
+  if(outsidePlatform(x,z) < -1.5) return z > STOA_NORTH ? ESP+0.06 : ESP;   // the Stoa's own pavement
+  /* the stair on Robinson's Arch and the landing where it turns; then the
+     street under the western wall, the narrow one over its shops, and the
+     landings at the two gates */
+  const rob = robinsonFloorAt(x,z);
+  if(rob !== null) return rob;
+  /* the stair at the eastern gate, and the court at its foot */
+  const stair = eastStairFloorAt(x,z);
+  if(stair !== null) return stair;
+  /* the deck you can walk out on, Wilson's, which used to drop you through the
+     roadway onto the valley floor */
   const deck = causewayDeckAt(x,z);
-  const g = groundLevel(x,z);
+  const street = westStreetFloorAt(x,z);
+  const g = Math.max(groundLevel(x,z), street===null ? -1e9 : street);
   return (deck !== null && deck > g) ? deck : g;
 }
 
@@ -1143,7 +1391,26 @@ function groundHeightAt(x,z){
  * ===================================================================== */
 function buildPeople(B){
   const rand = mulberry32(31459);
-  const put = (x,z,y,mat,face)=> B.person({x,z,y,mat,face:face===undefined?rand()*6.283:face,
+  const occupied=[];
+  const emit = o=>{
+    const priest=o.mat==='linen';
+    o.role=priest?'priest':'pilgrim';
+    o.gender=priest||o.menOnly?'man':(rand()<0.46?'woman':'man');
+    o.variant=Math.floor(rand()*12);
+    o.mantle=['clothA','clothB','clothC','clothD'][Math.floor(rand()*4)];
+    const m=B.M, wx=m[0]*o.x+m[8]*o.z+m[12], wz=m[2]*o.x+m[10]*o.z+m[14];
+    const [px,pz]=toPrecinct(wx,wz);
+    // Enforce the boundary after transforming EVERY placement into world space.
+    const inner=px>cu(AZ.x0)-0.6 && px<cu(AZ.x1)+0.6 &&
+                pz>cu(AZ.z0)-0.6 && pz<cu(AZ.z1)+0.6;
+    if(inner && (o.gender==='woman' || (!priest && px<cu(EW.israelW)))) return;
+    if(occupied.some(p=>Math.hypot(p[0]-wx,p[1]-wz)<0.85)) return;
+    /* nor in a column, nor on its foot */
+    if(B.shafts.some(c=>Math.hypot(c[0]-wx,c[1]-wz)<c[2]*0.68+0.35)) return;
+    occupied.push([wx,wz]);
+    B.person(o);
+  };
+  const put = (x,z,y,mat,face)=> emit({x,z,y,mat,face:face===undefined?rand()*6.283:face,
                                            h:1.62+rand()*0.16});
   const crowd = (n, fn) => { for(let i=0;i<n;i++) fn(rand); };
   const lay = ['clothA','clothB','clothC','clothD'];
@@ -1151,25 +1418,30 @@ function buildPeople(B){
 
   /* on the southern steps and the plaza below */
   crowd(46, r=>{
-    const x  = SOUTH_STAIR.cx - 38 + r()*76;
-    const zz = PLAT.SW[1] + 4 + r()*46;
+    let x, zz, tries=0;
+    do{ x = GATES.double.at - 38 + r()*70; zz = SOUTH.inner + 1.5 + r()*46; tries++; }
+    while(tries<40 && SOUTH.baths.some(b=>Math.hypot(b[0]-x, b[1]-zz) < 3.4));
     put(x, zz, groundHeightAt(x,zz), pick(r));
   });
   /* on the esplanade */
   crowd(64, r=>{
     let x,z,tries=0;
     do{ x = 20+r()*280; z = 40+r()*430; tries++; }
-    while(outsidePlatform(x,z) > -14 && tries<20);
+    while(tries<80 && (outsidePlatform(x,z)>-20 || (()=>{
+      const [px,pz]=toPrecinct(x,z), margin=CT_FACE+CHEL_W+STEP_RUN+2;
+      return px>CT.x0-margin && px<CT.x1+margin && pz>CT.z0-margin && pz<CT.z1+margin;
+    })()));
+    if(tries===80) return;
     put(x,z,groundHeightAt(x,z),pick(r));
   });
-  /* under the Royal Stoa—its pavement is 6 cm above the esplanade */
+  /* under the Royal Stoa */
   crowd(26, r=>{
     const x=30+r()*230, z=PLAT.SW[1]-6-r()*30;
-    put(x,z,groundHeightAt(x,z)+0.06,pick(r));
+    put(x,z,groundHeightAt(x,z),pick(r));
   });
   /* in Solomon's Porch */
   crowd(18, r=>{
-    const t=r(), d=2+r()*13;
+    const t=r(), d=4+r()*11;
     const p=[lerp(PLAT.NE[0],PLAT.SE[0],t), lerp(PLAT.NE[1],PLAT.SE[1],t)];
     const px=p[0]-d*0.997, pz=p[1]-d*0.074;
     put(px, pz, groundHeightAt(px,pz), pick(r));
@@ -1178,15 +1450,17 @@ function buildPeople(B){
   inPrecinct(B,()=>{
     /* in the Court of the Women */
     crowd(30, r=>{
-      const x=cu(CW.x0)+cu(6)+r()*(cu(CW.x1-CW.x0)-cu(12));
-      const z=cu(CW.z0)+cu(6)+r()*(cu(CW.z1-CW.z0)-cu(12));
-      B.person({x,z,y:LEV.women,mat:pick(r),face:Math.PI+ (r()-0.5),h:1.60+rand()*0.16});
+      const x=cu(CW.x0+44)+r()*cu(CW.x1-CW.x0-88);
+      const z=cu(CW.z0+12)+r()*cu(CW.z1-CW.z0-24);
+      emit({x,z,y:LEV.women,mat:pick(r),face:-Math.PI/2+ (r()-0.5),h:1.60+rand()*0.16});
     });
-    /* Israelite men in the Court of Israel, facing the altar */
+    /* Israelite men in the Court of Israel, facing the altar, east of the
+       duchan's steps, which were the Levites' */
     crowd(22, r=>{
-      const x=cu(EW.israelW)+r()*cu(10.4);
-      const z=cu(AZ.z0)+cu(6)+r()*(cu(135)-cu(12));
-      B.person({x,z,y:LEV.israel,mat:pick(r),face:Math.PI,h:1.62+rand()*0.14});
+      const x=cu(EW.israelW+3)+0.45+r()*cu(3.3);
+      const z=cu(AZ.z0)+cu(8)+r()*(cu(135)-cu(16));
+      if(Math.abs(z-AXIS)<cu(14) && x>cu(EW.israelW+5.4)) return;       // the Nicanor gatehouse stands out into the court
+      emit({x,z,y:LEV.israel,menOnly:true,mat:pick(r),face:-Math.PI/2,h:1.62+rand()*0.14});
     });
     /* Priests in white ABOUT the altar—not in it. The box they were drawn
        from covered the altar's whole footprint, so a third of them stood inside
@@ -1194,9 +1468,11 @@ function buildPeople(B){
     const acx = cu((ALTAR.x0+ALTAR.x1)/2);
     crowd(16, r=>{
       let x,z,tries=0;
-      do{ x=cu(188)+r()*cu(46); z=AXIS-cu(24)+r()*cu(48); tries++; }
-      while(tries<24 && Math.max(Math.abs(x-acx), Math.abs(z-AXIS)) < cu(17.5));
-      B.person({x,z,y:LEV.priests,mat:'linen',face:r()*6.283,h:1.63+rand()*0.14});
+      do{ x=PORCH_STEP_E+r()*cu(46); z=AXIS-cu(24)+r()*cu(48); tries++; }
+      while(tries<24 && (Math.max(Math.abs(x-acx), Math.abs(z-AXIS)) < cu(17.5) ||
+        (Math.abs(x-acx)<cu(ALTAR.ramp.wide/2)+0.7 && z>AXIS+cu(14))));
+      if(tries===24) return;
+      emit({x,z,y:LEV.priests,mat:'linen',face:r()*6.283,h:1.63+rand()*0.14});
     });
     /* On the ramp, ON it. Their height was interpolated over a span that was
        not the ramp's—it starts two cubits south of where they were being put
@@ -1207,12 +1483,12 @@ function buildPeople(B){
     crowd(5, r=>{
       const q  = 0.10 + 0.82*r();
       const zz = lerp(rz0, rz1, q);
-      B.person({x:cu(211)+(r()-0.5)*cu(10), z:zz,
+      emit({x:acx+(r()-0.5)*cu(10), z:zz,
                 y:lerp(rTop, LEV.priests, q), mat:'linen', face:Math.PI, h:1.64});
     });
     /* two priests at the door of the Sanctuary */
-    B.person({x:cu(178), z:AXIS-cu(3), y:LEV.priests, mat:'linen', face:Math.PI, h:1.66});
-    B.person({x:cu(178), z:AXIS+cu(3), y:LEV.priests, mat:'linen', face:Math.PI, h:1.64});
+    emit({x:cu(EW.templeE+5), z:AXIS-cu(3), y:LEV.priests, mat:'linen', face:Math.PI, h:1.66});
+    emit({x:cu(EW.templeE+5), z:AXIS+cu(3), y:LEV.priests, mat:'linen', face:Math.PI, h:1.64});
   });
 }
 
@@ -1222,15 +1498,19 @@ function buildPeople(B){
  *  ones are switched on only when the Sanctuary is sectioned—with no
  *  shadowing they would otherwise glow straight through its walls.
  * ===================================================================== */
+/* Where the three fires burn, in cubits east, from the things that hold them:
+   the altar, the lampstand and the altar of incense as buildSanctuary sets them
+   out. Written down as numbers they stayed behind when the courts were moved. */
+const FIRES = { altar:(ALTAR.x0+ALTAR.x1)/2, lamps:HOUSE.hekhal.w+11, incense:HOUSE.hekhal.w+4 };
 const FIRE_LIGHTS = (()=>{
   const at = (xc, zc, y) => { const p = precinctToWorld(xc, zc); return [p[0], y, p[1]]; };
   return [
     { name:'altar',   indoor:false, r:20, col:[1.00,0.42,0.13],
-      at: at(211, AXIS_Z,     LEV.priests + cu(11)) },
+      at: at(FIRES.altar, AXIS_Z, LEV.priests + cu(11)) },
     { name:'menorah', indoor:true,  r:11, col:[1.00,0.58,0.24],
-      at: at(122, AXIS_Z+4.4, LEV.house   + 1.75) },
+      at: at(FIRES.lamps, AXIS_Z+4.4, LEV.house + 1.75) },
     { name:'incense', indoor:true,  r:7,  col:[1.00,0.56,0.22],
-      at: at(115, AXIS_Z,     LEV.house   + 1.20) },
+      at: at(FIRES.incense, AXIS_Z, LEV.house + 1.20) },
   ];
 })();
 
@@ -1266,23 +1546,23 @@ const PUFFS = (()=>{
   const spread = cu(11);
   for(let i=0;i<46;i++){
     const ox=(rnd()-0.5)*spread, oz=(rnd()-0.5)*spread;
-    const p=at(211 + ox/CUBIT, AXIS_Z + oz/CUBIT, hearth + 0.25);
+    const p=at(FIRES.altar + ox/CUBIT, AXIS_Z + oz/CUBIT, hearth + 0.25);
     quad(p, 0.85+rnd()*1.05, 2.2+rnd()*3.0, 0, flame);
   }
   for(let i=0;i<76;i++){
     const ox=(rnd()-0.5)*spread*0.8, oz=(rnd()-0.5)*spread*0.8;
-    const p=at(211 + ox/CUBIT, AXIS_Z + oz/CUBIT, hearth + 2.6);
+    const p=at(FIRES.altar + ox/CUBIT, AXIS_Z + oz/CUBIT, hearth + 2.6);
     quad(p, 2.4+rnd()*3.4, 26+rnd()*26, 1, smoke);
   }
 
   /* ---- the seven lamps of the menorah ---- */
   for(let b=-3;b<=3;b++){
     const R=Math.abs(b)*0.20*Math.sign(b||1);
-    const p=at(122, AXIS_Z+4.4, LEV.house+1.80);
+    const p=at(FIRES.lamps, AXIS_Z+4.4, LEV.house+1.80);
     quad([p[0]+U_EAST[0]*R, p[1], p[2]+U_EAST[1]*R], 0.085, 0.14, 0, flame);
   }
   /* ---- the golden altar of incense, and its thread of smoke ---- */
-  const inc = at(115, AXIS_Z, LEV.house + cu(2) + 0.14);
+  const inc = at(FIRES.incense, AXIS_Z, LEV.house + cu(2) + 0.14);
   quad(inc, 0.10, 0.12, 0, flame);
   for(let i=0;i<10;i++) quad(inc, 0.16+rnd()*0.16, 2.4+rnd()*1.6, 1, smoke);
 
