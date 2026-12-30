@@ -1,18 +1,14 @@
 # Herod's Temple Mount
 
-[Live demo](https://www.openbible.info/labs/3d-temple-mount/) · [Blog post](https://www.openbible.info/blog/2026/07/clauding-an-interactive-3d-model-of-herods-temple/)
+[Live demo](https://www.openbible.info/labs/3d-temple-mount/) · [Blog post](https://www.openbible.info/blog/2026/12/reblending-herods-temple/)
 
 This README is mostly AI-generated, as is all the code. It's designed mostly for bot consumption rather than human consumption.
 
 This project is an interactive, textured 3D model of the Temple Mount in Jerusalem circa AD 30, the setting of many New Testament events involving Jesus and Paul before its destruction in AD 70. It runs in a browser with no libraries, server, or network connection, and draws the Temple and the city around it stone by stone.
 
-![Aerial overview of the Temple Mount reconstruction](img/temple-overview.jpg)
+[![The gilded Sanctuary and its courts above the rooftops of Jerusalem](img/jerusalem-overview.jpg)](https://www.openbible.info/labs/3d-temple-mount/?cam=381.52,236.8,43.2,145,10,270&fov=46.8)
 
-*HTML/WebGL renderer.*
-
-![Matching overview rendered in Blender](img/temple-overview-blender.jpg)
-
-*Blender Cycles renderer, using the same camera and sun position.*
+*The Temple Mount and Jerusalem, rendered in Blender. Click any image to open the same view in 3D.*
 
 Open `index.html` to run the model. It needs the `data/` folder beside it, and the two can be opened from disk or placed on any static host. It needs a browser with WebGL 2, which every current one has, and loads 24 MB of data (18 where the host compresses it), of which the first picture waits for three quarters. To publish it, copy `index.html` and `data/` and nothing else.
 
@@ -51,19 +47,13 @@ The sacred precinct has the soreg and its warning inscriptions; the chel and its
 
 The Sanctuary is a hundred cubits in each dimension. A gilded front carries four columns and the golden vine; the porch stands open, with no doors; the Hekhal has gold-plated doors with the Babylonian veil hanging before them. Inside are the menorah, the table of the Presence and the altar of incense, and behind two veils the empty Holy of Holies. Thirty-eight cells in three stories are visible when the building is sectioned.
 
-![Aerial view of the sacred precinct, its courts, altar and Sanctuary](img/temple-center.jpg)
+[![The Pool of Siloam just inside the city wall, looking uphill toward the Temple Mount](img/jerusalem-siloam.jpg)](https://www.openbible.info/labs/3d-temple-mount/?cam=-145.9,-42.8,1175.8,-57.5,-82.5,1043&fov=56)
 
-*HTML/WebGL renderer.*
+*The Pool of Siloam, looking uphill toward the Temple Mount.*
 
-![Matching view of the sacred precinct rendered in Blender](img/temple-center-blender.jpg)
+[![A limestone outcrop on the left and rock-cut tombs on the right, outside Jerusalem's walls](img/jerusalem-golgotha.jpg)](https://www.openbible.info/labs/3d-temple-mount/?cam=-372.6,17,84.4,-396.6,16.4,104.6&fov=50.2)
 
-*Blender Cycles renderer, using the same camera and sun position.*
-
-The surrounding model includes the Antonia on its scarped rock at the northwest, aligned with the Temple's north wall. Josephus places the fortress at the junction of the northern and western porticoes and records passages to both. Ritmeyer interprets surviving beam sockets in the rockscarp as evidence for the northern portico. The reconstruction uses a roof-level connection consistent with those sources; the precise form of the access is not preserved. On its open sides the rock stands over a ditch.
-
-Around the Mount are the Struthion Pool and the Pool of Israel, the Herodian street and its shops, and the hills at their surveyed heights: the Kidron and Tyropoeon valleys, the western hill, and the Mount of Olives. The city stands on what is known of its plan, with its two walls, Herod's palace and towers, the Hasmonean palace, the stepped street and the Pool of Siloam. The 5,000 or so houses between them are inferred from the few that have been excavated. Each has a door that can be walked to from the country, by a gate and along the streets, and some on the busier streets are shops. Dirt roads leave the gates for Shechem, Joppa, Bethlehem, Jericho and Bethany. Olives, vines, barley and vegetable plots cover the slopes, with a walled grove and an oil press at Gethsemane, and at Golgotha an old quarry with a garden and a rock-cut tomb. Pressing `C` hides all of it.
-
-![Eastern view of the Temple Mount, Shushan Gate and causeway](img/temple-reflection.jpg)
+*The traditional site of Golgotha.*
 
 ## Results derived from the geometry
 
